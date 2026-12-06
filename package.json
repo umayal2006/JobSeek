@@ -1,0 +1,17 @@
+{
+  "name": "jobseek",
+  "private": true,
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "validate-pipeline": "pnpm --filter @jobseek/murmur-pipelines validate-pipeline",
+    "register-pipeline": "pnpm --filter @jobseek/murmur-pipelines register-pipeline"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^5.0.0",
+    "turbo": "^2.10.12"
+  },
+  "packageManager": "pnpm@10.30.0"
+}

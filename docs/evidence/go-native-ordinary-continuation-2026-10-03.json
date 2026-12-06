@@ -1,0 +1,1177 @@
+{
+  "schema": "jobseek.native-ordinary-continuation/v1",
+  "observed_at": "2026-10-03T14:30:29.569174+00:00",
+  "source_revision": "eb991eb3997e66e4f05d327405a399f26c4a4644",
+  "routing_epoch": 149,
+  "enabled_boards": 7885,
+  "enabled_active_boards": 5084,
+  "effective_profiles": [
+    {
+      "crawler_type": "accenture",
+      "monitor_needs_browser": true,
+      "scraper_needs_browser": false,
+      "enabled_count": 12,
+      "active_count": 10
+    },
+    {
+      "crawler_type": "adp",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 14,
+      "active_count": 9
+    },
+    {
+      "crawler_type": "almacareer",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 23,
+      "active_count": 22
+    },
+    {
+      "crawler_type": "amazon",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 1,
+      "active_count": 1
+    },
+    {
+      "crawler_type": "api_sniffer",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 239,
+      "active_count": 162
+    },
+    {
+      "crawler_type": "api_sniffer",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": true,
+      "enabled_count": 17,
+      "active_count": 5
+    },
+    {
+      "crawler_type": "api_sniffer",
+      "monitor_needs_browser": true,
+      "scraper_needs_browser": false,
+      "enabled_count": 57,
+      "active_count": 38
+    },
+    {
+      "crawler_type": "api_sniffer",
+      "monitor_needs_browser": true,
+      "scraper_needs_browser": true,
+      "enabled_count": 13,
+      "active_count": 4
+    },
+    {
+      "crawler_type": "ashby",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 934,
+      "active_count": 745
+    },
+    {
+      "crawler_type": "ashby",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": true,
+      "enabled_count": 1,
+      "active_count": 1
+    },
+    {
+      "crawler_type": "avature",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 7,
+      "active_count": 1
+    },
+    {
+      "crawler_type": "bamboohr",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 10,
+      "active_count": 5
+    },
+    {
+      "crawler_type": "beehire",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 1,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "beisen",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 24,
+      "active_count": 24
+    },
+    {
+      "crawler_type": "brassring",
+      "monitor_needs_browser": true,
+      "scraper_needs_browser": false,
+      "enabled_count": 4,
+      "active_count": 4
+    },
+    {
+      "crawler_type": "breezy",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 13,
+      "active_count": 3
+    },
+    {
+      "crawler_type": "bytedance",
+      "monitor_needs_browser": true,
+      "scraper_needs_browser": false,
+      "enabled_count": 3,
+      "active_count": 3
+    },
+    {
+      "crawler_type": "candidatus",
+      "monitor_needs_browser": true,
+      "scraper_needs_browser": false,
+      "enabled_count": 1,
+      "active_count": 1
+    },
+    {
+      "crawler_type": "cnstaff",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 1,
+      "active_count": 1
+    },
+    {
+      "crawler_type": "comeet",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 9,
+      "active_count": 9
+    },
+    {
+      "crawler_type": "computrabajo",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 11,
+      "active_count": 2
+    },
+    {
+      "crawler_type": "cornerstone",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 12,
+      "active_count": 1
+    },
+    {
+      "crawler_type": "curately",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 1,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "cvwarehouse",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 2,
+      "active_count": 2
+    },
+    {
+      "crawler_type": "darwinbox",
+      "monitor_needs_browser": true,
+      "scraper_needs_browser": false,
+      "enabled_count": 5,
+      "active_count": 5
+    },
+    {
+      "crawler_type": "dayforce",
+      "monitor_needs_browser": true,
+      "scraper_needs_browser": false,
+      "enabled_count": 10,
+      "active_count": 9
+    },
+    {
+      "crawler_type": "deel",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 3,
+      "active_count": 3
+    },
+    {
+      "crawler_type": "dom",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 528,
+      "active_count": 257
+    },
+    {
+      "crawler_type": "dom",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": true,
+      "enabled_count": 24,
+      "active_count": 13
+    },
+    {
+      "crawler_type": "dom",
+      "monitor_needs_browser": true,
+      "scraper_needs_browser": false,
+      "enabled_count": 142,
+      "active_count": 61
+    },
+    {
+      "crawler_type": "dom",
+      "monitor_needs_browser": true,
+      "scraper_needs_browser": true,
+      "enabled_count": 144,
+      "active_count": 60
+    },
+    {
+      "crawler_type": "earcu",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 3,
+      "active_count": 1
+    },
+    {
+      "crawler_type": "eightfold",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 30,
+      "active_count": 2
+    },
+    {
+      "crawler_type": "fenbi",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 2,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "gem",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 13,
+      "active_count": 10
+    },
+    {
+      "crawler_type": "greenhouse",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 2570,
+      "active_count": 2272
+    },
+    {
+      "crawler_type": "gupy",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 36,
+      "active_count": 7
+    },
+    {
+      "crawler_type": "headhunter",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 2,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "hibob",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 4,
+      "active_count": 3
+    },
+    {
+      "crawler_type": "hirehive",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 1,
+      "active_count": 1
+    },
+    {
+      "crawler_type": "hrmos",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 6,
+      "active_count": 3
+    },
+    {
+      "crawler_type": "icims",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 118,
+      "active_count": 20
+    },
+    {
+      "crawler_type": "infoniqa",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 1,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "infor",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 1,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "inline",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 107,
+      "active_count": 86
+    },
+    {
+      "crawler_type": "inline",
+      "monitor_needs_browser": true,
+      "scraper_needs_browser": false,
+      "enabled_count": 17,
+      "active_count": 11
+    },
+    {
+      "crawler_type": "inline",
+      "monitor_needs_browser": true,
+      "scraper_needs_browser": true,
+      "enabled_count": 1,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "inploi",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 1,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "intervieweb",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 3,
+      "active_count": 1
+    },
+    {
+      "crawler_type": "jarvi",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 1,
+      "active_count": 1
+    },
+    {
+      "crawler_type": "jazzhr",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 20,
+      "active_count": 5
+    },
+    {
+      "crawler_type": "job51",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 2,
+      "active_count": 2
+    },
+    {
+      "crawler_type": "jobbank104",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 2,
+      "active_count": 1
+    },
+    {
+      "crawler_type": "jobbank104",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": true,
+      "enabled_count": 2,
+      "active_count": 2
+    },
+    {
+      "crawler_type": "jobconvo",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 1,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "jobdiva",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 2,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "jobs_ch",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 11,
+      "active_count": 4
+    },
+    {
+      "crawler_type": "jobstreet",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 3,
+      "active_count": 3
+    },
+    {
+      "crawler_type": "jobvite",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 8,
+      "active_count": 2
+    },
+    {
+      "crawler_type": "jobvite",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": true,
+      "enabled_count": 1,
+      "active_count": 1
+    },
+    {
+      "crawler_type": "jobylon",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 28,
+      "active_count": 21
+    },
+    {
+      "crawler_type": "johdi",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 2,
+      "active_count": 2
+    },
+    {
+      "crawler_type": "join",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 274,
+      "active_count": 36
+    },
+    {
+      "crawler_type": "join",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": true,
+      "enabled_count": 2,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "keka",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 1,
+      "active_count": 1
+    },
+    {
+      "crawler_type": "kipt",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 1,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "lever",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 195,
+      "active_count": 147
+    },
+    {
+      "crawler_type": "linkedin",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 31,
+      "active_count": 11
+    },
+    {
+      "crawler_type": "manatal",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 5,
+      "active_count": 5
+    },
+    {
+      "crawler_type": "mokahr",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 22,
+      "active_count": 15
+    },
+    {
+      "crawler_type": "nextdata",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 45,
+      "active_count": 15
+    },
+    {
+      "crawler_type": "nextdata",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": true,
+      "enabled_count": 2,
+      "active_count": 1
+    },
+    {
+      "crawler_type": "nextdata",
+      "monitor_needs_browser": true,
+      "scraper_needs_browser": false,
+      "enabled_count": 5,
+      "active_count": 4
+    },
+    {
+      "crawler_type": "nextdata",
+      "monitor_needs_browser": true,
+      "scraper_needs_browser": true,
+      "enabled_count": 2,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "njoyn",
+      "monitor_needs_browser": true,
+      "scraper_needs_browser": true,
+      "enabled_count": 1,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "notion",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 8,
+      "active_count": 8
+    },
+    {
+      "crawler_type": "nowhiring",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 1,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "oracle_hcm",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 134,
+      "active_count": 15
+    },
+    {
+      "crawler_type": "pageup",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 3,
+      "active_count": 2
+    },
+    {
+      "crawler_type": "papa_johns",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 1,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "paycom",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 16,
+      "active_count": 11
+    },
+    {
+      "crawler_type": "paylocity",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 9,
+      "active_count": 6
+    },
+    {
+      "crawler_type": "paynet",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 2,
+      "active_count": 1
+    },
+    {
+      "crawler_type": "peoplesoft",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 1,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "personio",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 56,
+      "active_count": 42
+    },
+    {
+      "crawler_type": "personio",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": true,
+      "enabled_count": 1,
+      "active_count": 1
+    },
+    {
+      "crawler_type": "phenom",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 27,
+      "active_count": 1
+    },
+    {
+      "crawler_type": "phenom",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": true,
+      "enabled_count": 4,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "pinpoint",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 104,
+      "active_count": 93
+    },
+    {
+      "crawler_type": "practicematch",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 4,
+      "active_count": 2
+    },
+    {
+      "crawler_type": "prospective",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 1,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "recruitee",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 115,
+      "active_count": 84
+    },
+    {
+      "crawler_type": "recruiter_co_kr",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 14,
+      "active_count": 8
+    },
+    {
+      "crawler_type": "recruiterbox",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 6,
+      "active_count": 3
+    },
+    {
+      "crawler_type": "rippling",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 10,
+      "active_count": 4
+    },
+    {
+      "crawler_type": "rss",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 405,
+      "active_count": 330
+    },
+    {
+      "crawler_type": "rss",
+      "monitor_needs_browser": true,
+      "scraper_needs_browser": false,
+      "enabled_count": 2,
+      "active_count": 1
+    },
+    {
+      "crawler_type": "seamlesshiring",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 1,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "seek",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 6,
+      "active_count": 2
+    },
+    {
+      "crawler_type": "sitemap",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 269,
+      "active_count": 75
+    },
+    {
+      "crawler_type": "sitemap",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": true,
+      "enabled_count": 47,
+      "active_count": 15
+    },
+    {
+      "crawler_type": "smartrecruiters",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 129,
+      "active_count": 89
+    },
+    {
+      "crawler_type": "softgarden",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 15,
+      "active_count": 6
+    },
+    {
+      "crawler_type": "talemetry",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 2,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "talentbrew",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 8,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "talentreef",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 2,
+      "active_count": 2
+    },
+    {
+      "crawler_type": "taleo",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 4,
+      "active_count": 1
+    },
+    {
+      "crawler_type": "traffit",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 3,
+      "active_count": 3
+    },
+    {
+      "crawler_type": "turbohire",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 1,
+      "active_count": 1
+    },
+    {
+      "crawler_type": "typify",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 3,
+      "active_count": 1
+    },
+    {
+      "crawler_type": "ukg",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 16,
+      "active_count": 14
+    },
+    {
+      "crawler_type": "umantis",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 9,
+      "active_count": 4
+    },
+    {
+      "crawler_type": "unifr",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 9,
+      "active_count": 3
+    },
+    {
+      "crawler_type": "unisante",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 1,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "universia",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 1,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "wecruit",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 1,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "welcometothejungle",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 3,
+      "active_count": 1
+    },
+    {
+      "crawler_type": "woowa",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 3,
+      "active_count": 3
+    },
+    {
+      "crawler_type": "workable",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 77,
+      "active_count": 31
+    },
+    {
+      "crawler_type": "workday",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 494,
+      "active_count": 61
+    },
+    {
+      "crawler_type": "workday",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": true,
+      "enabled_count": 2,
+      "active_count": 0
+    },
+    {
+      "crawler_type": "ycombinator",
+      "monitor_needs_browser": false,
+      "scraper_needs_browser": false,
+      "enabled_count": 4,
+      "active_count": 3
+    }
+  ],
+  "ordinary_native_owners": 4,
+  "ordinary_plan_state": "active",
+  "supported_recovery": {
+    "returncode": 0,
+    "restored_services": 9,
+    "http_health_endpoints": 7,
+    "restart_policies": "unless-stopped",
+    "ordinary_receipt_removed": true,
+    "ordinary_projection_absent": true
+  },
+  "cold_lease_index": {
+    "valid": true,
+    "maintenance_seconds": 17.904,
+    "canonical_mutations": 0,
+    "unchanged_native_sql_admission_seconds": 0.089802514
+  },
+  "b0_natural_execution": {
+    "committed": 3,
+    "render_failures": 0,
+    "executor_failures": 0,
+    "inflight": 0,
+    "dead": 0
+  },
+  "limits": [
+    "Enabled inventory is a read-only SQL census, not migrated capability coverage.",
+    "Four naturally scheduled monitors touched 513 existing postings; no new/relisted/gone posting transition was observed.",
+    "Stored/uploaded descriptions are retained, not proof of newly generated native description/enrichment parity.",
+    "Whole-lane cost, complete rollout/reversal and Python retirement remain open."
+  ],
+  "first_native_owner": {
+    "observed_at": "2026-10-03T14:45:07.055168+00:00",
+    "source_revision": "eb991eb3997e66e4f05d327405a399f26c4a4644",
+    "routing_epoch": 149,
+    "plan_sha256": "f83ac7657b50ee0fdb3b9a3284d743111e8e1f2037d6335ec4a9e78fad625d16",
+    "projection_sha1": "b1336ace83e6d9913cdcc19a34edce851167eaec",
+    "state": "active",
+    "health_status": {
+      "worker-1": 200,
+      "worker-2": 200,
+      "worker-3": 200,
+      "browser-1": 200,
+      "drain": 200,
+      "exporter": 200,
+      "lightpanda-claimant": 204,
+      "ordinary-go": 204
+    },
+    "ordinary_metrics": [
+      "jobseek_ordinary_go_ready 1",
+      "jobseek_ordinary_go_active_claims 0",
+      "jobseek_ordinary_go_claim_errors_total 0",
+      "crawler_tasks_total{kind=\"monitor\",status=\"succeeded\"} 4",
+      "crawler_runtime_origin_attempts_total{stage=\"monitor\",execution_class=\"http\",egress=\"direct\"} 4",
+      "crawler_runtime_origin_outcomes_total{stage=\"monitor\",execution_class=\"http\",egress=\"direct\",outcome=\"response\"} 4",
+      "crawler_runtime_origin_outcomes_total{stage=\"monitor\",execution_class=\"http\",egress=\"direct\",outcome=\"transport_error\"} 0",
+      "crawler_runtime_response_body_bytes_total{stage=\"monitor\",execution_class=\"http\",egress=\"direct\"} 464891",
+      "crawler_runtime_executions_total{stage=\"monitor\",implementation=\"go\",outcome=\"success\"} 4",
+      "crawler_runtime_executions_total{stage=\"monitor\",implementation=\"go\",outcome=\"error\"} 0",
+      "crawler_runtime_executions_total{stage=\"monitor\",implementation=\"go\",outcome=\"cancelled\"} 0",
+      "crawler_runtime_output_items_total{stage=\"monitor\",implementation=\"go\"} 513",
+      "crawler_monitor_jobs_discovered_total{profile=\"simple\",action=\"new\"} 0",
+      "crawler_monitor_jobs_discovered_total{profile=\"simple\",action=\"relisted\"} 0",
+      "crawler_monitor_jobs_discovered_total{profile=\"simple\",action=\"gone\"} 0",
+      "jobseek_ordinary_go_posting_touches_total 513"
+    ],
+    "boards": [
+      {
+        "id": "d6108310-0f28-498c-9cde-f3cbebcf2a24",
+        "board_slug": "1-800-contacts-greenhouse",
+        "is_enabled": true,
+        "board_status": "active",
+        "tdm_reserved": false,
+        "next_check_at": "2026-10-03T15:43:50.059034+00:00",
+        "active_postings": 8,
+        "last_success_at": "2026-10-03T14:43:50.059034+00:00",
+        "native_next_due_at": "2026-10-03T15:43:50.059034+00:00",
+        "learned_egress_host": null,
+        "native_attempt_epoch": 149,
+        "native_attempt_state": "completed",
+        "latest_posting_seen_at": "2026-10-03T14:43:49.903048+00:00",
+        "stored_description_rows": 8,
+        "native_attempt_updated_at": "2026-10-03T14:43:50.082269+00:00",
+        "uploaded_description_rows": 8
+      },
+      {
+        "id": "7a38b334-e8f8-46b0-9e89-8511cfdc0b2a",
+        "board_slug": "brex-greenhouse",
+        "is_enabled": true,
+        "board_status": "active",
+        "tdm_reserved": false,
+        "next_check_at": "2026-10-03T15:44:07.327899+00:00",
+        "active_postings": 282,
+        "last_success_at": "2026-10-03T14:44:07.327899+00:00",
+        "native_next_due_at": "2026-10-03T15:44:07.327899+00:00",
+        "learned_egress_host": null,
+        "native_attempt_epoch": 149,
+        "native_attempt_state": "completed",
+        "latest_posting_seen_at": "2026-10-03T14:44:05.092265+00:00",
+        "stored_description_rows": 282,
+        "native_attempt_updated_at": "2026-10-03T14:44:07.34771+00:00",
+        "uploaded_description_rows": 282
+      },
+      {
+        "id": "788d2fb3-bfc0-40b9-acb2-163d2413b305",
+        "board_slug": "duolingo-greenhouse",
+        "is_enabled": true,
+        "board_status": "active",
+        "tdm_reserved": false,
+        "next_check_at": "2026-10-03T15:43:56.050498+00:00",
+        "active_postings": 61,
+        "last_success_at": "2026-10-03T14:43:56.050498+00:00",
+        "native_next_due_at": "2026-10-03T15:43:56.050498+00:00",
+        "learned_egress_host": null,
+        "native_attempt_epoch": 149,
+        "native_attempt_state": "completed",
+        "latest_posting_seen_at": "2026-10-03T14:43:53.007889+00:00",
+        "stored_description_rows": 61,
+        "native_attempt_updated_at": "2026-10-03T14:43:56.065413+00:00",
+        "uploaded_description_rows": 61
+      },
+      {
+        "id": "02697f69-a93e-485d-b67b-136fe68fcf93",
+        "board_slug": "figma-careers",
+        "is_enabled": true,
+        "board_status": "active",
+        "tdm_reserved": false,
+        "next_check_at": "2026-10-03T15:43:56.080106+00:00",
+        "active_postings": 162,
+        "last_success_at": "2026-10-03T14:43:56.080106+00:00",
+        "native_next_due_at": "2026-10-03T15:43:56.080106+00:00",
+        "learned_egress_host": null,
+        "native_attempt_epoch": 149,
+        "native_attempt_state": "completed",
+        "latest_posting_seen_at": "2026-10-03T14:43:53.982083+00:00",
+        "stored_description_rows": 162,
+        "native_attempt_updated_at": "2026-10-03T14:43:56.106079+00:00",
+        "uploaded_description_rows": 162
+      }
+    ],
+    "queue": {
+      "projection_sha1": "b1336ace83e6d9913cdcc19a34edce851167eaec",
+      "members": [
+        {
+          "lease_token_present": false,
+          "first_score": null,
+          "board_id": "d6108310-0f28-498c-9cde-f3cbebcf2a24",
+          "recurring_score": "1791042230.059034",
+          "inflight_score": null
+        },
+        {
+          "lease_token_present": false,
+          "first_score": null,
+          "board_id": "7a38b334-e8f8-46b0-9e89-8511cfdc0b2a",
+          "recurring_score": "1791042247.327899",
+          "inflight_score": null
+        },
+        {
+          "lease_token_present": false,
+          "first_score": null,
+          "board_id": "788d2fb3-bfc0-40b9-acb2-163d2413b305",
+          "recurring_score": "1791042236.050498",
+          "inflight_score": null
+        },
+        {
+          "lease_token_present": false,
+          "first_score": null,
+          "board_id": "02697f69-a93e-485d-b67b-136fe68fcf93",
+          "recurring_score": "1791042236.080106",
+          "inflight_score": null
+        }
+      ],
+      "projection_pttl": -1
+    }
+  },
+  "greenhouse_family_candidate": {
+    "cached_unsupported": 0,
+    "canonical_unsupported": 0,
+    "changed_projection": 0,
+    "eligible_canonical_and_cached_profiles": 2570,
+    "enabled_effective_profile_records": 2570,
+    "observed_at": "2026-10-03T14:55:18.343435+00:00",
+    "routing_epoch": 149,
+    "schema": "jobseek.native-greenhouse-profile-census/v1",
+    "scope": "Actual native factory applied offline to independently captured canonical and cached configurations. Candidate capability only; fresh production staging and adoption remain required.",
+    "source_revision": "eb991eb3997e66e4f05d327405a399f26c4a4644",
+    "original_factory_admitted": 2520,
+    "newly_supported_profiles": 50,
+    "python_oracle_cases": 79,
+    "private_owned_profile_variants": 4,
+    "production_ordinary_owners": 4
+  },
+  "greenhouse_family_production": {
+    "observed_at_utc": "2026-10-03T20:40:11.382611+00:00",
+    "revision": "c7b1dcf2c4d25a2677aaf70073928a9e940fd441",
+    "identities": {
+      "CRAWLER_IMAGE_REF": "ghcr.io/colophon-group/jobseek-crawler@sha256:3b2afe16a8b46c0515044ad6bcb8c9677aad646984f2148f109821a58bd1fe4a",
+      "BROWSER_IMAGE_REF": "ghcr.io/colophon-group/jobseek-crawler-browser@sha256:d0094bc7e489ee50b4a3b9e1c5c7a7b3cdceb4ff698381402f8a277da2152da5",
+      "JOBSEEK_DEPLOY_REVISION": "c7b1dcf2c4d25a2677aaf70073928a9e940fd441"
+    },
+    "routing_epoch": "151",
+    "b0_plan_digest": "58393871e9354ca37f545aa135ba659d31a6a9e00452a94ec9aa3e0943af6f13",
+    "b0_receipt_sha256": "493d62bb684e9d2efa70a50b07ccffa37ce753df3e02a86973e2b2c0b52abac8",
+    "ordinary_receipt": {
+      "schema": "jobseek.ordinary.first-owner/v1",
+      "state": "active",
+      "source_revision": "c7b1dcf2c4d25a2677aaf70073928a9e940fd441",
+      "crawler_image_ref": "ghcr.io/colophon-group/jobseek-crawler@sha256:3b2afe16a8b46c0515044ad6bcb8c9677aad646984f2148f109821a58bd1fe4a",
+      "routing_epoch": "151",
+      "plan_sha256": "4478835d261551535a125980ddd4c6df53feff3b8fdee78bcd479cfd5d5b3b93",
+      "projection_sha1": "bb8b9af6861f62dba0772213595a5118cdece036",
+      "b0_receipt_sha256": "493d62bb684e9d2efa70a50b07ccffa37ce753df3e02a86973e2b2c0b52abac8",
+      "compose_sha256": "f634e0af692b6f841d83ae3295366fb960a2d4da5ee90f7d5e417ced016840a2"
+    },
+    "ordinary_receipt_sha256": "9a4948c67f6edcfcbc033a4640a55d7613a962ff8c63d2af020d658c7e1f7271",
+    "health_status": {
+      "worker-1": 200,
+      "worker-2": 200,
+      "worker-3": 200,
+      "browser-1": 200,
+      "drain": 200,
+      "exporter": 200,
+      "lightpanda-claimant": 204,
+      "ordinary-go": 204
+    },
+    "ordinary_metrics": [
+      "jobseek_ordinary_go_ready 1",
+      "jobseek_ordinary_go_active_claims 4",
+      "jobseek_ordinary_go_claim_errors_total 0",
+      "crawler_tasks_total{kind=\"monitor\",status=\"succeeded\"} 50",
+      "crawler_runtime_origin_attempts_total{stage=\"monitor\",execution_class=\"http\",egress=\"direct\"} 50",
+      "crawler_runtime_origin_outcomes_total{stage=\"monitor\",execution_class=\"http\",egress=\"direct\",outcome=\"response\"} 50",
+      "crawler_runtime_origin_outcomes_total{stage=\"monitor\",execution_class=\"http\",egress=\"direct\",outcome=\"transport_error\"} 0",
+      "crawler_runtime_response_body_bytes_total{stage=\"monitor\",execution_class=\"http\",egress=\"direct\"} 2216516",
+      "crawler_runtime_executions_total{stage=\"monitor\",implementation=\"go\",outcome=\"success\"} 50",
+      "crawler_runtime_executions_total{stage=\"monitor\",implementation=\"go\",outcome=\"error\"} 0",
+      "crawler_runtime_executions_total{stage=\"monitor\",implementation=\"go\",outcome=\"cancelled\"} 0",
+      "crawler_runtime_output_items_total{stage=\"monitor\",implementation=\"go\"} 1461",
+      "crawler_monitor_jobs_discovered_total{profile=\"simple\",action=\"new\"} 0",
+      "crawler_monitor_jobs_discovered_total{profile=\"simple\",action=\"relisted\"} 0",
+      "crawler_monitor_jobs_discovered_total{profile=\"simple\",action=\"gone\"} 0",
+      "jobseek_ordinary_go_posting_touches_total 1461"
+    ],
+    "deployment_run": 37137484149,
+    "enabled_native_owners": 2570,
+    "canonical_members_verified": 2570,
+    "redis_members_verified": 2570,
+    "completed_current_epoch_receipts": 51,
+    "current_receipt_deadline_agreement": true,
+    "projection_pttl": -1,
+    "limits": [
+      "Sequential SQL/metrics snapshots:51 completed receipts versus50 metric successes.",
+      "No natural new/relisted/gone transition observed at this checkpoint.",
+      "Full fleet freshness, whole-service resources, expanded reversal/window and Python retirement remain unfinished."
+    ]
+  },
+  "greenhouse_family_followup": {
+    "observed_at_utc": "2026-10-03T20:52:37.959493+00:00",
+    "revision": "c7b1dcf2c4d25a2677aaf70073928a9e940fd441",
+    "routing_epoch": "151",
+    "ordinary_receipt_sha256": "9a4948c67f6edcfcbc033a4640a55d7613a962ff8c63d2af020d658c7e1f7271",
+    "health_status": {
+      "worker-1": 200,
+      "worker-2": 200,
+      "worker-3": 200,
+      "browser-1": 200,
+      "drain": 200,
+      "exporter": 200,
+      "lightpanda-claimant": 204,
+      "ordinary-go": 204
+    },
+    "ordinary_metrics": [
+      "jobseek_ordinary_go_ready 1",
+      "jobseek_ordinary_go_active_claims 4",
+      "jobseek_ordinary_go_claim_errors_total 0",
+      "crawler_tasks_total{kind=\"monitor\",status=\"succeeded\"} 192",
+      "crawler_runtime_origin_attempts_total{stage=\"monitor\",execution_class=\"http\",egress=\"direct\"} 192",
+      "crawler_runtime_origin_outcomes_total{stage=\"monitor\",execution_class=\"http\",egress=\"direct\",outcome=\"response\"} 192",
+      "crawler_runtime_origin_outcomes_total{stage=\"monitor\",execution_class=\"http\",egress=\"direct\",outcome=\"transport_error\"} 0",
+      "crawler_runtime_response_body_bytes_total{stage=\"monitor\",execution_class=\"http\",egress=\"direct\"} 14131772",
+      "crawler_runtime_executions_total{stage=\"monitor\",implementation=\"go\",outcome=\"success\"} 192",
+      "crawler_runtime_executions_total{stage=\"monitor\",implementation=\"go\",outcome=\"error\"} 0",
+      "crawler_runtime_executions_total{stage=\"monitor\",implementation=\"go\",outcome=\"cancelled\"} 0",
+      "crawler_runtime_output_items_total{stage=\"monitor\",implementation=\"go\"} 10822",
+      "crawler_monitor_jobs_discovered_total{profile=\"simple\",action=\"new\"} 0",
+      "crawler_monitor_jobs_discovered_total{profile=\"simple\",action=\"relisted\"} 0",
+      "crawler_monitor_jobs_discovered_total{profile=\"simple\",action=\"gone\"} 1",
+      "jobseek_ordinary_go_posting_touches_total 10822"
+    ],
+    "members_verified": 2570,
+    "current_completed_receipt_deadline_matches": 192,
+    "natural_gone_transitions": 1,
+    "limits": [
+      "No new/relisted posting at this snapshot.",
+      "Natural new description/enrichment,fullfleet freshness,resources,reversal/window andPythonretirement remainunfinished."
+    ]
+  },
+  "ashby_lever_candidate": {
+    "source_base": "c7b1dcf2c4d25a2677aaf70073928a9e940fd441",
+    "candidate_version": "0.13.911",
+    "captured_profiles": 1130,
+    "admitted_canonical_and_cached": 1128,
+    "ashby_skip": 934,
+    "lever_skip": 194,
+    "remaining_detail_profiles": 2,
+    "canonical_cached_binding_mismatches": 0,
+    "production_adoption_claimed": false,
+    "actual_python_request_cases": 16,
+    "checks": [
+      "Native verified HTTP/PostgreSQL/Redis enriched inserts,description bytes/pending upload,lifecycle andcanonical/Redis scheduling PASS.",
+      "Later Lever404 andpublisherreservation settle withoutpartialwrites/delistings;actualpagepolicyresource retained.",
+      "Full ordinaryqueue race PASS74.730s;fullworker race PASS63.933s;vet/tidy/gofmt PASS.",
+      "AffectedPython ownership/runtime/docs checks29PASS1skip;installed image andtrustedDocker hostchecks remainCI obligations."
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+[Unit]
+Description=Run bounded Jobseek Docker storage collection hourly
+
+[Timer]
+OnActiveSec=15min
+OnUnitInactiveSec=1h
+RandomizedDelaySec=15min
+AccuracySec=1min
+Unit=jobseek-docker-gc.service
+
+[Install]
+WantedBy=timers.target

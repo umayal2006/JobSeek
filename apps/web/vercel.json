@@ -1,0 +1,15 @@
+{
+  "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
+  "buildCommand": "cd ../.. && pnpm turbo run build --filter=@jobseek/web",
+  "git": {
+    "deploymentEnabled": {
+      "main": false
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/internal/job-alerts",
+      "schedule": "0 3 * * *"
+    }
+  ]
+}

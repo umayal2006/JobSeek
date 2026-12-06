@@ -1,0 +1,147 @@
+# Codex Migration Verification Runbook
+
+Use this runbook for Codex migration pilots before declaring a surface ready.
+Run each pilot in an isolated worktree and keep a JSONL trace when the surface
+is noninteractive.
+
+## Trace Capture
+
+Preferred noninteractive shape:
+
+```bash
+mkdir -p data/codex-pilots
+export CODEX_EXEC_JSONL="data/codex-pilots/<surface>-$(date -u +%Y%m%dT%H%M%SZ).jsonl"
+codex exec --json "<pilot prompt>" | tee "$CODEX_EXEC_JSONL"
+```
+
+`apps/crawler/src/workspace/trace.py` looks for `CODEX_EXEC_JSONL` and related
+`CODEX_*_JSONL`/`CODEX_TRACE_PATH` variables when exporting `ws` agent traces.
+If no Codex JSONL file is available, trace export falls back to the internal
+`ws` action log so completion remains best-effort.
+
+The recurring company resolver uses the Hetzner-hosted Codex runner documented
+in [18-codex-automation-deployment.md](18-codex-automation-deployment.md). It
+sets `CODEX_EXEC_JSONL` for every accepted run and stores the resulting trace
+outside the repo.
+
+For emergency resolver recovery, invoke the same committed runner entry point
+once from a throwaway worktree and set `CODEX_EXEC_JSONL` explicitly.
+
+## Common Preflight
+
+1. Confirm the worktree is clean enough for the pilot: `git status --short`.
+2. Confirm required secrets are present only in the local environment or CI
+   secret store, never in prompts or artifacts.
+3. Set an explicit cost cap for LLM-backed pilots and record the cap in the
+   trace.
+4. Prefer repo skills from `.agents/skills` when present. If a skill is
+   unavailable, paste the linked runbook as the prompt and record the fallback.
+
+## Error Review Pilot
+
+1. Run the Codex error-review skill or a `codex exec --json` prompt that follows
+   `docs/14-error-review-routine.md`.
+2. Verify it reads the last 24h of crawler errors, groups repeated failures
+   against prior reviews, and drafts GitHub issues only for novel, regressing,
+   or spiking errors.
+3. Confirm repository code does not call Anthropic services directly.
+4. Check that generated reports use the existing dated report layout and labels:
+   `daily-error-review` plus one `error-review:*` severity.
+
+Rollback criterion: revert to the Claude-compatible slash command if Codex
+misses known recent errors, opens duplicate issues, cannot reach the Hetzner
+logs, or emits an incomplete trace.
+
+## Labeller Pilot
+
+1. Run a small sample first, for example `uv run labeller sample --date today
+   --count 2 --out <path>` from `apps/crawler/`.
+2. For each sampled posting, run `prepare-pre-llm`, render and invoke the
+   normalizer, run `prepare-post-llm`, then run `render-task`, subagent
+   labelling, `validate`, `merge`, and final `validate --kind qa` exactly as
+   described in `docs/15-data-sampling-routine.md`.
+3. Keep task prompts and schemas provider-neutral. Agent-specific files may
+   define invocation mechanics, but Jinja templates and validators remain the
+   source of truth.
+4. Upload only accepted records after validating the merged posting schema and
+   QA gatekeeper output.
+
+Rollback criterion: revert to the Claude-compatible route if Codex duplicates
+prompt text across orchestrator/subagent contexts, skips validation retries,
+uploads rejected records, or produces inconsistent block IDs.
+
+<a id="enrichment-openai-smoke"></a>
+## Retired batch-enrichment smoke
+
+The former Python provider-batch smoke is retired with its unused implementation
+and dependency extra. Its provider environment keys and placeholder command are
+not supported entry points. No provider API work should follow that old smoke.
+Use [current enrichment guidance](09-enrichment.md) for production native tests
+and the separate labelled-posting routine. The production scheduler uses Codex
+subscription execution as documented in the root AGENTS and runner deployment
+contract.
+
+## `ws` Resolver Manual Fallback
+
+1. Run `ws task --issue <N>` in local or throwaway mode for one low-risk
+   company-request issue.
+2. If automation fails, use `codex exec --json` with the same AGENTS
+   instructions, set `CODEX_EXEC_JSONL` as shown above, and explicitly run
+   `ws resume` before continuing.
+3. Verify duplicate search, monitor count comparison, scraper quality feedback,
+   trace export, and `ws submit` behavior.
+
+Rollback criterion: pause automation if Codex skips the verification loop,
+submits without `ws feedback`, opens multiple active PRs for one issue, or
+cannot resume from workspace state.
+
+## Cost Guardrails
+
+- Record model, provider, item count, and cap before any LLM-backed run.
+- Prefer dry-run modes and tiny samples until the surface has two clean pilots.
+- Stop the run if estimated cost is absent, exceeds the cap, or is computed in
+  provider-specific code that bypasses the shared estimator.
+- Never put API keys in Codex prompts, JSONL traces, GitHub comments, or PR
+  bodies.
+- For subscription-backed Codex runs, record usage from `codex exec --json`
+  events in the Hetzner governor ledger.
+- The unofficial ChatGPT usage endpoint probe may be used as best-effort
+  scheduling telemetry, but rollout must remain safe when it fails or changes
+  shape. Fall back to local usage accounting and conservative run budgets.
+
+## Stale Wording Scan
+
+Run the stale-wording scan from the migration checklist before and after docs
+changes. It should look for Claude-only orchestration wording, retired resolver
+workflow names, direct-provider API phrasing, and claims that GitHub Actions
+Codex runs are paid through a ChatGPT subscription.
+
+The recurring company resolver and daily routines run through the Hetzner
+Codex runner. Docs, AGENTS files, and workflows should identify that scheduling
+surface directly.
+
+## Prompt-Duplication Checks
+
+1. Search for duplicated task instructions between orchestrator prompts,
+   subagent prompts, and Jinja task templates.
+2. Confirm orchestrators pass rendered input/output paths rather than embedding
+   full subagent contracts.
+3. Keep validators and JSON Schemas as the source of truth for output shape.
+
+Suggested scan:
+
+```bash
+rg -n "INPUT:|OUTPUT:|Previous attempt failed|qa_verdict|block_ids" .agents .claude apps/crawler/src/labeller docs || true
+```
+
+Rollback criterion: block the pilot if the same extraction contract appears in
+multiple agent layers and produces conflicting instructions.
+
+## Provider Boundary Checks
+
+Production scheduled routines use the Hetzner Codex subscription runner.
+Retain bounded trace capture, schema validation and QA gates. The unused
+provider-batch subsystem is retired; do not restore its SDKs, credentials or
+API smoke as part of Codex verification. Current enrichment and labeller
+boundaries are documented in [enrichment](09-enrichment.md) and
+[gold labelling](15-data-sampling-routine.md).

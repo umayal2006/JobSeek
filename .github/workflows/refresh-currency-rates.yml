@@ -1,0 +1,76 @@
+name: Refresh currency rates
+
+on:
+  schedule:
+    # ECB publishes reference rates on TARGET business days around 16:00 CET.
+    # Weekly is enough for salary filters and keeps the local lookup fresh.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: refresh-currency-rates
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Run via SSH
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+        with:
+          host: ${{ secrets.HETZNER_HOST }}
+          username: deploy
+          key: ${{ secrets.HETZNER_SSH_KEY }}
+          envs: GITHUB_SHA
+          command_timeout: 30m
+          script: |
+            set -euo pipefail
+            NAME="crawler-refresh-currency-rates-$(date -u +%Y%m%dT%H%M%SZ)"
+            RUNTIME_ENV="$(mktemp /run/lock/jobseek-currency-refresh-env.XXXXXX)"
+            trap 'rm -f "$RUNTIME_ENV"' EXIT HUP INT TERM
+            chmod 0600 "$RUNTIME_ENV"
+            mapfile -t matches < <(grep -E '^LOCAL_DATABASE_URL=' /home/deploy/.env || true)
+            if [[ ${#matches[@]} -ne 1 || -z "${matches[0]#*=}" ]]; then
+              echo "ERROR: required currency refresh variable LOCAL_DATABASE_URL is missing or duplicated" >&2
+              exit 1
+            fi
+            printf '%s\n' "${matches[0]}" >"$RUNTIME_ENV"
+            printf '%s\n' \
+              'CRAWLER_DB_ROLE=currency-refresh' \
+              'CRAWLER_DB_POOL_MIN=0' \
+              'CRAWLER_DB_POOL_MAX=4' \
+              'CRAWLER_DB_POOL_IDLE_SECONDS=60' >>"$RUNTIME_ENV"
+            mapfile -t image_refs < <(sed -n 's/^CRAWLER_IMAGE_REF=//p' /home/deploy/.env 2>/dev/null)
+            [[ ${#image_refs[@]} -eq 1 && "${image_refs[0]}" =~ ^ghcr\.io/colophon-group/jobseek-crawler@sha256:[0-9a-f]{64}$ ]] || {
+              echo "ERROR: committed crawler image digest is missing, duplicated, or invalid" >&2
+              exit 1
+            }
+            # Select restoration actors from the exact committed image, including cold reversal.
+            maintenance_services=(redis exporter drain alloy)
+            capability="$(docker image inspect --format '{{index .Config.Labels "org.jobseek.crawler.default-native-runtime"}}' "${image_refs[0]}")"
+            case "$capability" in
+              v1) maintenance_services+=(ordinary-go lease-reaper) ;;
+              ''|'<no value>') maintenance_services+=(worker-1 worker-2 worker-3 browser-1) ;;
+              *) echo "ERROR: committed runtime topology is unsupported" >&2; exit 1 ;;
+            esac
+            maintenance_expectations=()
+            for service in "${maintenance_services[@]}"; do
+              maintenance_expectations+=(--expect-service "$service")
+            done
+            /usr/local/sbin/jobseek-maintenance oneoff \
+              --operation refresh-currency-rates \
+              --issue 3576 \
+              --revision "$GITHUB_SHA" \
+              --budget-seconds 600 \
+              "${maintenance_expectations[@]}" \
+              --lock-timeout-seconds 600 \
+              -- \
+              docker run --rm \
+              --name "$NAME" \
+              --env-file "$RUNTIME_ENV" \
+              --network host \
+              "${image_refs[0]}" \
+              go-typesense-exporter --refresh-currency-rates

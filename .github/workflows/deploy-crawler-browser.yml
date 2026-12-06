@@ -1,0 +1,541 @@
+name: Deploy Crawler (Hetzner)
+
+on:
+  # Operators use a fresh dispatch after rotating runtime-only secrets. A
+  # rerun preserves the original run's secret snapshot and cannot roll a new
+  # value into production.
+  workflow_dispatch:
+    inputs:
+      exercise_cold_rollback:
+        description: Start the candidate, verify readiness, then restore the complete prior release
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - 'apps/crawler/**'
+      - '!apps/crawler/data/**'
+      - '!apps/crawler/traces/**'
+      - '!apps/crawler/tests/lightpanda/fixtures/census.json'
+      - '!apps/crawler/ws-package/**'
+      - '!apps/crawler/*.md'
+      - '!apps/crawler/**/*.md'
+      # These taxonomies are read and process-cached by live workers, so they
+      # require an image rollout even though the remaining CSVs are sync-only.
+      - 'apps/crawler/data/industries.csv'
+      - 'apps/crawler/data/occupations.csv'
+      - 'apps/crawler/data/seniority.csv'
+      - 'apps/crawler/data/technologies.csv'
+      # Keep the deploy workflow self-triggered so policy changes exercise the
+      # immutable-version and production rollout path they control (#5873).
+      - '.github/workflows/deploy-crawler-browser.yml'
+      - '.github/scripts/resolve-crawler-deploy-revisions.sh'
+      - 'scripts/derive-crawler-build-version.mjs'
+      - 'scripts/derive-crawler-runtime-contract.mjs'
+      - 'scripts/verify-crawler-release-bridge.py'
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+concurrency:
+  group: crawler-production-sync
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      previous_revision: ${{ steps.revisions.outputs.previous_revision }}
+      manual_redeploy: ${{ steps.revisions.outputs.manual_redeploy }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Attest deployment and rollback revisions
+        id: revisions
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          EVENT_BEFORE: ${{ github.event.before }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: bash .github/scripts/resolve-crawler-deploy-revisions.sh
+
+  build:
+    needs: preflight
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image_tag: ${{ steps.version.outputs.image_tag }}
+      slim_digest: ${{ steps.build-slim.outputs.digest }}
+      browser_digest: ${{ steps.build-slim.outputs.digest }}
+      reconciliation_wrapper_sha256: ${{ steps.reconciliation.outputs.wrapper_sha256 }}
+      runtime_contract_sha256: ${{ steps.runtime-contract.outputs.runtime_contract_sha256 }}
+      data_contract_sha256: ${{ steps.runtime-contract.outputs.data_contract_sha256 }}
+      previous_runtime_contract_sha256: ${{ steps.runtime-contract.outputs.previous_runtime_contract_sha256 }}
+      previous_data_contract_sha256: ${{ steps.runtime-contract.outputs.previous_data_contract_sha256 }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Derive immutable build version
+        id: version
+        env:
+          BASE_SHA: ${{ needs.preflight.outputs.previous_revision }}
+          MANUAL_REDEPLOY: ${{ needs.preflight.outputs.manual_redeploy }}
+        run: |
+          set -euo pipefail
+          redeploy_args=()
+          case "$MANUAL_REDEPLOY" in
+            true) redeploy_args+=(--manual-redeploy) ;;
+            false) ;;
+            *) echo "Invalid manual redeploy attestation" >&2; exit 1 ;;
+          esac
+          node scripts/derive-crawler-build-version.mjs \
+            --base "$BASE_SHA" \
+            --write-version apps/crawler/VERSION \
+            --github-output "$GITHUB_OUTPUT" \
+            "${redeploy_args[@]}"
+
+      - name: Derive reconciliation wrapper contract
+        id: reconciliation
+        run: |
+          set -euo pipefail
+          printf 'wrapper_sha256=%s\n' \
+            "$(sha256sum deploy/reconciliation/run.sh | awk '{print $1}')" \
+            >> "$GITHUB_OUTPUT"
+
+      - name: Derive crawler runtime contract
+        id: runtime-contract
+        env:
+          PREVIOUS_REVISION: ${{ needs.preflight.outputs.previous_revision }}
+        run: |
+          set -euo pipefail
+          node scripts/derive-crawler-runtime-contract.mjs \
+            --revision "$GITHUB_SHA" \
+            --github-output "$GITHUB_OUTPUT"
+          node scripts/derive-crawler-runtime-contract.mjs \
+            --kind data \
+            --revision "$GITHUB_SHA" \
+            --github-output "$GITHUB_OUTPUT"
+          previous_runtime_contract_sha256="$(
+            node scripts/derive-crawler-runtime-contract.mjs \
+              --revision "$PREVIOUS_REVISION"
+          )"
+          previous_data_contract_sha256="$(
+            node scripts/derive-crawler-runtime-contract.mjs \
+              --kind data \
+              --revision "$PREVIOUS_REVISION"
+          )"
+          printf 'previous_runtime_contract_sha256=%s\n' \
+            "$previous_runtime_contract_sha256" >>"$GITHUB_OUTPUT"
+          printf 'previous_data_contract_sha256=%s\n' \
+            "$previous_data_contract_sha256" >>"$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+
+      - name: Log in to GHCR
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Go crawler runtime
+        id: build-slim
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: apps/crawler
+          target: native
+          build-args: CRAWLER_SOURCE_REVISION=${{ github.sha }}
+          platforms: linux/amd64
+          push: true
+          # Both immutable repository identities remain part of the release
+          # contract; they now resolve to the same Go-only runtime image.
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/jobseek-crawler:${{ steps.version.outputs.image_tag }}
+            ghcr.io/${{ github.repository_owner }}/jobseek-crawler-browser:${{ steps.version.outputs.image_tag }}
+          cache-from: type=gha,scope=crawler-native
+          cache-to: type=gha,mode=max,scope=crawler-native,ignore-error=true
+
+      # Dry-run setup-typesense against an ephemeral Typesense before
+      # touching prod. Running it twice is the key bit — the second run
+      # exercises the patch path on existing collections, which is what
+      # silently broke a prod deploy and stopped the crawler. This step
+      # gates the SSH deploy on the image's idempotency.
+      - name: Smoke-test setup-typesense (idempotency)
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/jobseek-crawler@${{ steps.build-slim.outputs.digest }}
+        run: |
+          set -euo pipefail
+          # Always tear down on exit, including on early failure, so a
+          # leaked container doesn't poison subsequent steps or runs.
+          trap 'docker logs ts-smoke 2>&1 | tail -50 || true; docker rm -f ts-smoke 2>/dev/null || true' EXIT
+
+          # Typesense fails to start if --data-dir doesn't exist. Use a
+          # tmpfs for a writable, ephemeral data dir without touching the
+          # runner filesystem.
+          docker run -d --name ts-smoke --network host \
+            --tmpfs /data:rw \
+            typesense/typesense:27.1@sha256:5c12af89130b8ee0be11541321ba8a3a7c7a538d7c6cd95e0409dc2d75ca6455 \
+            --data-dir /data --api-key=smoke
+
+          ready=0
+          for _ in $(seq 1 90); do
+            if curl -fsS http://localhost:8108/health >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "ERROR: Typesense did not become healthy within 90s" >&2
+            exit 1
+          fi
+          echo "Typesense ready"
+
+          for run in first second; do
+            echo "── setup-typesense smoke run: $run ──"
+            docker run --rm --network host \
+              -e TYPESENSE_HOST=localhost \
+              -e TYPESENSE_PORT=8108 \
+              -e TYPESENSE_PROTOCOL=http \
+              -e TYPESENSE_OPERATIONS_KEY=smoke \
+              "$IMAGE" \
+              go-typesense-exporter --setup-schemas
+          done
+
+  deploy:
+    needs: [preflight, build]
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: apps/crawler/uv.lock
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+
+      - name: Log in to GHCR (read-only deploy token)
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Validate environment-scoped runtime proxy secret
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/jobseek-crawler@${{ needs.build.outputs.slim_digest }}
+          PROXY_PROVIDER: ${{ secrets.PROXY_PROVIDER }}
+          WEBSHARE_PROXY_URLS: ${{ secrets.WEBSHARE_PROXY_URLS }}
+          WEBSHARE_PROXY_URL: ${{ secrets.WEBSHARE_PROXY_URL }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -e PROXY_PROVIDER \
+            -e WEBSHARE_PROXY_URLS \
+            -e WEBSHARE_PROXY_URL \
+            "$IMAGE" \
+            go-ordinary-worker --proxy-preflight
+
+      - name: Build exact pre-deploy CSV rollback candidate
+        id: previous-data
+        env:
+          PREVIOUS_REVISION: ${{ needs.preflight.outputs.previous_revision }}
+          EXPECTED_PREVIOUS_RUNTIME_CONTRACT_SHA256: ${{ needs.build.outputs.previous_runtime_contract_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$PREVIOUS_REVISION" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse "${PREVIOUS_REVISION}^{commit}")" = "$PREVIOUS_REVISION"
+          git merge-base --is-ancestor "$PREVIOUS_REVISION" "$GITHUB_SHA"
+          candidate_id="${PREVIOUS_REVISION}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          candidate_dir="csv-publication/${candidate_id}"
+          mkdir -p "$candidate_dir"
+          previous_runtime_contract_sha256="$(
+            node scripts/derive-crawler-runtime-contract.mjs \
+              --revision "$PREVIOUS_REVISION" \
+              --runtime-attestation-out "$candidate_dir/runtime-attestation.env"
+          )"
+          test "$previous_runtime_contract_sha256" = \
+            "$EXPECTED_PREVIOUS_RUNTIME_CONTRACT_SHA256"
+          git archive "$PREVIOUS_REVISION" apps/crawler/data |
+            tar -C "$candidate_dir" -xf -
+          mv "$candidate_dir/apps/crawler/data" "$candidate_dir/data-source"
+          rm -rf "$candidate_dir/apps"
+          find "$candidate_dir/data-source" -type f ! -name '*.csv' -delete
+          find "$candidate_dir/data-source" -depth -type d -empty -delete
+          mv "$candidate_dir/data-source" "$candidate_dir/data"
+          python3 - "$candidate_dir/data" "$candidate_dir/data-files.sha256" <<'PY'
+          import hashlib
+          import pathlib
+          import sys
+
+          root = pathlib.Path(sys.argv[1])
+          output = pathlib.Path(sys.argv[2])
+          rows = sorted(
+              (path.relative_to(root).as_posix(), hashlib.sha256(path.read_bytes()).hexdigest())
+              for path in root.rglob("*.csv")
+              if path.is_file() and not path.is_symlink()
+          )
+          if not rows:
+              raise SystemExit("pre-deploy CSV snapshot is empty")
+          output.write_text(
+              "".join(f"{digest}  {relative}\n" for relative, digest in rows),
+              encoding="utf-8",
+          )
+          PY
+          tar -C "$candidate_dir" -cf "$candidate_dir/csv-snapshot.tar" \
+            data data-files.sha256 runtime-attestation.env
+          printf 'candidate_id=%s\n' "$candidate_id" >>"$GITHUB_OUTPUT"
+          printf 'archive_sha256=%s\n' \
+            "$(sha256sum "$candidate_dir/csv-snapshot.tar" | awk '{print $1}')" \
+            >>"$GITHUB_OUTPUT"
+
+      - name: Copy exact pre-deploy CSV rollback candidate
+        uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2bf7c90345 # v1.0.0
+        with:
+          host: ${{ secrets.HETZNER_HOST }}
+          username: deploy
+          key: ${{ secrets.HETZNER_SSH_KEY }}
+          source: csv-publication/${{ steps.previous-data.outputs.candidate_id }}/csv-snapshot.tar
+          target: /home/deploy/csv-candidates/${{ steps.previous-data.outputs.candidate_id }}/
+          strip_components: 2
+
+      - name: Set up native deployment toolchain
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: apps/crawler/go/deploy-tools/go.mod
+          cache: false
+
+      - name: Build immutable native deployment tools
+        run: |
+          set -euo pipefail
+          bash apps/crawler/scripts/build-deploy-tools.sh "$GITHUB_SHA" apps/crawler/scripts
+
+      - name: Build validated claimant credential bundle
+        id: claimant-bundle
+        env:
+          CLAIMANT_CA_PEM: ${{ secrets.LIGHTPANDA_B0_CA_CERT_PEM }}
+          CLAIMANT_SERVER_PEM: ${{ secrets.LIGHTPANDA_B0_SERVER_CERT_PEM }}
+          CLAIMANT_CLIENT_PEM: ${{ secrets.LIGHTPANDA_B0_CLIENT_CERT_PEM }}
+          CLAIMANT_CLIENT_KEY_PEM: ${{ secrets.LIGHTPANDA_B0_CLIENT_KEY_PEM }}
+        run: |
+          set -euo pipefail
+          umask 077
+          credential_source="claimant-credential-bundle/source"
+          credential_archive="claimant-credential-bundle/lightpanda-claimant-credentials-${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.tar"
+          install -d -m 0700 "$credential_source"
+          printf '%s' "$CLAIMANT_CA_PEM" >"$credential_source/ca.pem"
+          printf '%s' "$CLAIMANT_SERVER_PEM" >"$credential_source/server.pem"
+          printf '%s' "$CLAIMANT_CLIENT_PEM" >"$credential_source/client.pem"
+          printf '%s' "$CLAIMANT_CLIENT_KEY_PEM" >"$credential_source/client-key.pem"
+          unset CLAIMANT_CA_PEM CLAIMANT_SERVER_PEM CLAIMANT_CLIENT_PEM CLAIMANT_CLIENT_KEY_PEM
+          uv run --project apps/crawler --frozen python \
+            apps/crawler/scripts/lightpanda-claimant-credentials.py build \
+            --ca "$credential_source/ca.pem" \
+            --server "$credential_source/server.pem" \
+            --client "$credential_source/client.pem" \
+            --client-key "$credential_source/client-key.pem" \
+            --service-host 10.0.0.5 \
+            --output "$credential_archive"
+          printf 'archive_sha256=%s\n' \
+            "$(sha256sum "$credential_archive" | awk '{print $1}')" \
+            >>"$GITHUB_OUTPUT"
+          rm -rf -- "$credential_source"
+
+      - name: Copy claimant credential bundle
+        uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2bf7c90345 # v1.0.0
+        with:
+          host: ${{ secrets.HETZNER_HOST }}
+          username: deploy
+          key: ${{ secrets.HETZNER_SSH_KEY }}
+          source: claimant-credential-bundle/lightpanda-claimant-credentials-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}.tar
+          target: /home/deploy/incoming/
+          strip_components: 1
+
+      - name: Remove runner claimant credential bundle
+        if: always()
+        run: rm -rf -- claimant-credential-bundle
+
+      - name: Copy deploy files
+        uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2bf7c90345 # v1.0.0
+        with:
+          host: ${{ secrets.HETZNER_HOST }}
+          username: deploy
+          key: ${{ secrets.HETZNER_SSH_KEY }}
+          source: apps/crawler/deploy.sh,apps/crawler/deploy_helpers.sh,apps/crawler/docker-compose.yml,apps/crawler/lightpanda-b0-enabled.override.yml,apps/crawler/rollback-pool-budget.override.yml,apps/crawler/alloy.river,apps/crawler/scripts/native-deploy-tools.sh,apps/crawler/scripts/crawler-deploy-tools-amd64,apps/crawler/scripts/crawler-deploy-tools-arm64,apps/crawler/scripts/crawler-deploy-tools.source,apps/crawler/scripts/crawler-deploy-tools.sha256,apps/crawler/scripts/lightpanda-claimant-credentials.py,apps/crawler/scripts/lightpanda-b0-cutover.sh,apps/crawler/scripts/ordinary-go-cutover.sh
+          target: /home/deploy/incoming/
+          strip_components: 2
+
+      - name: Copy locked release-evidence helpers
+        uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2bf7c90345 # v1.0.0
+        with:
+          host: ${{ secrets.HETZNER_HOST }}
+          username: deploy
+          key: ${{ secrets.HETZNER_SSH_KEY }}
+          source: scripts/crawler-csv-sync-host.sh,scripts/verify-crawler-release-bridge.py
+          target: /home/deploy/incoming/scripts/
+          strip_components: 1
+
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+        with:
+          host: ${{ secrets.HETZNER_HOST }}
+          username: deploy
+          key: ${{ secrets.HETZNER_SSH_KEY }}
+          # Production Typesense schema alters are synchronous and can scan
+          # 3.7M documents on the fixed 2-vCPU node. The action defaults to a
+          # much shorter command timeout than the deploy job itself.
+          command_timeout: 3h
+          envs: OWNER,GHCR_PULL_USERNAME,GHCR_PULL_TOKEN,JOBSEEK_CRAWLER_RUNTIME_BACKEND,JOBSEEK_EXERCISE_COLD_ROLLBACK,CRAWLER_IMAGE_TAG,CRAWLER_IMAGE_REF,BROWSER_IMAGE_REF,JOBSEEK_DEPLOY_REVISION,JOBSEEK_CLAIMANT_CREDENTIAL_RUN_ID,JOBSEEK_CLAIMANT_CREDENTIAL_ARCHIVE_SHA256,JOBSEEK_RUNTIME_CONTRACT_SHA256,JOBSEEK_DATA_CONTRACT_SHA256,JOBSEEK_PREVIOUS_DATA_REVISION,JOBSEEK_PREVIOUS_RUNTIME_CONTRACT_SHA256,JOBSEEK_PREVIOUS_DATA_CONTRACT_SHA256,JOBSEEK_PREVIOUS_DATA_CANDIDATE_ID,JOBSEEK_PREVIOUS_DATA_ARCHIVE_SHA256,JOBSEEK_RECONCILIATION_WRAPPER_SHA256,LOCAL_DATABASE_URL,R2_ACCESS_KEY_ID,R2_SECRET_ACCESS_KEY,R2_ENDPOINT_URL,R2_DOMAIN_URL,R2_BUCKET,GRAFANA_PROM_URL,GRAFANA_PROM_USERNAME,GRAFANA_PROM_PASSWORD,GRAFANA_LOKI_URL,GRAFANA_LOKI_USERNAME,GRAFANA_LOKI_PASSWORD,TYPESENSE_HOST,TYPESENSE_PORT,TYPESENSE_PROTOCOL,TYPESENSE_OPERATIONS_KEY,PROXY_PROVIDER,WEBSHARE_PROXY_URLS,WEBSHARE_PROXY_URL
+          script: bash /home/deploy/incoming/deploy.sh
+        env:
+          OWNER: ${{ github.repository_owner }}
+          # Refresh the host's private-package credentials for every crawler
+          # transaction. A token left by another workflow is job-scoped and
+          # expires, so it cannot be a durable prerequisite for later deploys.
+          GHCR_PULL_USERNAME: ${{ github.actor }}
+          GHCR_PULL_TOKEN: ${{ github.token }}
+          JOBSEEK_CRAWLER_RUNTIME_BACKEND: go
+          JOBSEEK_EXERCISE_COLD_ROLLBACK: ${{ inputs.exercise_cold_rollback && 'true' || 'false' }}
+          CRAWLER_IMAGE_TAG: ${{ needs.build.outputs.image_tag }}
+          CRAWLER_IMAGE_REF: ghcr.io/${{ github.repository_owner }}/jobseek-crawler@${{ needs.build.outputs.slim_digest }}
+          BROWSER_IMAGE_REF: ghcr.io/${{ github.repository_owner }}/jobseek-crawler-browser@${{ needs.build.outputs.browser_digest }}
+          JOBSEEK_DEPLOY_REVISION: ${{ github.sha }}
+          JOBSEEK_CLAIMANT_CREDENTIAL_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+          JOBSEEK_CLAIMANT_CREDENTIAL_ARCHIVE_SHA256: ${{ steps.claimant-bundle.outputs.archive_sha256 }}
+          JOBSEEK_RUNTIME_CONTRACT_SHA256: ${{ needs.build.outputs.runtime_contract_sha256 }}
+          JOBSEEK_DATA_CONTRACT_SHA256: ${{ needs.build.outputs.data_contract_sha256 }}
+          JOBSEEK_PREVIOUS_DATA_REVISION: ${{ needs.preflight.outputs.previous_revision }}
+          JOBSEEK_PREVIOUS_RUNTIME_CONTRACT_SHA256: ${{ needs.build.outputs.previous_runtime_contract_sha256 }}
+          JOBSEEK_PREVIOUS_DATA_CONTRACT_SHA256: ${{ needs.build.outputs.previous_data_contract_sha256 }}
+          JOBSEEK_PREVIOUS_DATA_CANDIDATE_ID: ${{ steps.previous-data.outputs.candidate_id }}
+          JOBSEEK_PREVIOUS_DATA_ARCHIVE_SHA256: ${{ steps.previous-data.outputs.archive_sha256 }}
+          JOBSEEK_RECONCILIATION_WRAPPER_SHA256: ${{ needs.build.outputs.reconciliation_wrapper_sha256 }}
+          LOCAL_DATABASE_URL: ${{ secrets.LOCAL_DATABASE_URL }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
+          R2_DOMAIN_URL: ${{ secrets.R2_DOMAIN_URL }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          GRAFANA_PROM_URL: ${{ secrets.GRAFANA_PROM_URL }}
+          GRAFANA_PROM_USERNAME: ${{ secrets.GRAFANA_PROM_USERNAME }}
+          GRAFANA_PROM_PASSWORD: ${{ secrets.GRAFANA_PROM_PASSWORD }}
+          GRAFANA_LOKI_URL: ${{ secrets.GRAFANA_LOKI_URL }}
+          GRAFANA_LOKI_USERNAME: ${{ secrets.GRAFANA_LOKI_USERNAME }}
+          GRAFANA_LOKI_PASSWORD: ${{ secrets.GRAFANA_LOKI_PASSWORD }}
+          TYPESENSE_HOST: ${{ secrets.TYPESENSE_HOST }}
+          TYPESENSE_PORT: ${{ secrets.TYPESENSE_PORT }}
+          TYPESENSE_PROTOCOL: ${{ secrets.TYPESENSE_PROTOCOL }}
+          TYPESENSE_OPERATIONS_KEY: ${{ secrets.TYPESENSE_OPERATIONS_KEY }}
+          # Runtime proxy connection secrets only — see src/shared/proxy.py.
+          # WEBSHARE_API_KEY is intentionally operator-only and is never sent
+          # to crawler containers. PROXY_PROVIDER=none is the explicit off
+          # switch; a selected provider with no usable URL fails closed.
+          PROXY_PROVIDER: ${{ secrets.PROXY_PROVIDER }}
+          WEBSHARE_PROXY_URLS: ${{ secrets.WEBSHARE_PROXY_URLS }}
+          WEBSHARE_PROXY_URL: ${{ secrets.WEBSHARE_PROXY_URL }}
+          # IndexNow notifier was retired in #2821 (companies left the
+          # index). The GitHub secrets INDEXNOW_KEY/SITE_URL/KEY_URL/
+          # INTERVAL are no longer forwarded; deleting them from the
+          # secret store is a separate cleanup once the change is rolled
+          # out and we're confident we won't revive the loop.
+
+      - name: Remove remote claimant credential bundle
+        if: always()
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+        with:
+          host: ${{ secrets.HETZNER_HOST }}
+          username: deploy
+          key: ${{ secrets.HETZNER_SSH_KEY }}
+          envs: JOBSEEK_DEPLOY_REVISION,JOBSEEK_CLAIMANT_CREDENTIAL_RUN_ID
+          script: |
+            set -eu
+            case "$JOBSEEK_DEPLOY_REVISION" in
+              ''|*[!0-9a-f]*) exit 1 ;;
+            esac
+            test "${#JOBSEEK_DEPLOY_REVISION}" -eq 40
+            run_id="${JOBSEEK_CLAIMANT_CREDENTIAL_RUN_ID%-*}"
+            run_attempt="${JOBSEEK_CLAIMANT_CREDENTIAL_RUN_ID#*-}"
+            test "$JOBSEEK_CLAIMANT_CREDENTIAL_RUN_ID" = "$run_id-$run_attempt"
+            case "$run_id" in
+              [1-9]*) ;;
+              *) exit 1 ;;
+            esac
+            case "$run_attempt" in
+              [1-9]*) ;;
+              *) exit 1 ;;
+            esac
+            case "$run_id$run_attempt" in
+              *[!0-9]*) exit 1 ;;
+            esac
+            archive="/home/deploy/incoming/lightpanda-claimant-credentials-${JOBSEEK_DEPLOY_REVISION}-${JOBSEEK_CLAIMANT_CREDENTIAL_RUN_ID}.tar"
+            rm -f -- "$archive"
+            test ! -e "$archive" && test ! -L "$archive"
+        env:
+          JOBSEEK_DEPLOY_REVISION: ${{ github.sha }}
+          JOBSEEK_CLAIMANT_CREDENTIAL_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+
+  promote:
+    if: ${{ !inputs.exercise_cold_rollback }}
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+
+      - name: Log in to GHCR
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Promote deployed images to latest
+        run: |
+          set -euo pipefail
+          owner="${{ github.repository_owner }}"
+          docker buildx imagetools create \
+            -t "ghcr.io/${owner}/jobseek-crawler:latest" \
+            "ghcr.io/${owner}/jobseek-crawler@${{ needs.build.outputs.slim_digest }}"
+          docker buildx imagetools create \
+            -t "ghcr.io/${owner}/jobseek-crawler-browser:latest" \
+            "ghcr.io/${owner}/jobseek-crawler-browser@${{ needs.build.outputs.browser_digest }}"

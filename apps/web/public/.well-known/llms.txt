@@ -1,0 +1,48 @@
+# Job Seek — llms.txt
+# https://llmstxt.org/
+
+> Job Seek searches job postings indexed directly from company career pages across a worldwide catalogue. Find roles by keyword, location, occupation, seniority, technology, salary, experience, work mode and posting language, or follow target companies with watchlists and email alerts. Application tracking and personal watchlist management are available on the website. Coverage and posting freshness vary by company.
+
+## Key Facts
+
+- Supports both job discovery across the catalogue and watchlists for target companies
+- Sources postings directly from company career pages; catalogue coverage and available matches change
+- Monitors company career pages for changes; the MCP tools report current indexed matches
+- 4 languages: English, German, French, Italian
+- Free tier: full search, up to 10 watchlists, email alerts, application tracker
+- Pro tier: Narrowed results for watchlists, US$10/month or the local-currency price shown at checkout, plus applicable taxes. Eligible accounts receive a seven-day free trial requiring a payment method. Check the subscription page for current signup availability.
+- Open-source crawler (MIT), job data (CC BY-NC 4.0)
+- Built by Colophon Group, a small developer studio in Switzerland
+
+## MCP and Public API
+
+- [Hosted MCP](https://jseek.co/mcp) — Stateless Streamable HTTP; no API key required. Add this URL to a compatible client's MCP configuration.
+- [MCP setup and tool reference](https://github.com/colophon-group/jobseek/tree/main/packages/mcp-server) — Hosted and local stdio setup (`npx -y @jseek/mcp-server`).
+- [REST OpenAPI contract](https://jseek.co/api/openapi.json) — Current parameters, responses and limits.
+- `search_jobs`: up to 5 matching companies with up to 3 posting summaries each, plus a `moreAt` browsing link. Supports keywords, exact location/occupation/seniority/technology slugs, work mode, employment type, EUR salary, experience and document language; no pagination or company filter.
+- `resolve_slugs`: resolve freetext to current filter slugs; clarify ambiguous locations. `list_taxonomies` and `jobseek://taxonomies/{type}` resources expose seniority, occupation, technology and industry data. Industries are not a job-search filter; locations use the resolver.
+- `get_job_detail`: available posting metadata, including original salary currency/period. Missing fields are unknown; descriptions and applications are accessed through the returned posting link.
+- `search_companies`: up to 10 name matches with company-page links.
+- `create_watchlist_link`: prepares a website link and preview, without saving anything. The user signs in to save. Company and currency parameters are website prefill; the preview does not apply company selection, treats salary as EUR, and counts jobs in the returned company sample.
+- `report_bug`, `suggest_feature`, `give_feedback`: optional write tools for concise, sanitized product feedback. Describe the task and observed issue or missing capability; omit personal information, credentials and transcripts. Return basic success/failure, without tracking IDs or status retrieval.
+- Response/link locale: en, de, fr, it (default en). Posting-language filtering is independent of locale. Public reads share a 60/minute edge budget and 30/minute origin limit per IP; feedback allows 5 submissions/hour per client IP. Respect 403/429 responses and retry instructions.
+- Website account features (personal watchlists, application tracking, billing and Narrowed results) are not MCP account-management capabilities. Anonymous watchlist discovery and ghost-analysis tools are retired.
+
+## Pages
+
+- [Blog](https://jseek.co/en/blog) — Original hiring analyses and explanations of the product
+- [Remote engineering research, May 2026](https://jseek.co/en/blog/remote-engineering-jobs-2026) — Historical hiring snapshot with methodology; not a live vacancy count
+
+- [Homepage](https://jseek.co) — Product overview, features, and pricing
+- [Pro subscriptions](https://jseek.co/en/settings/billing) — Trial signup, regional pricing, and subscription management
+- [Explore Jobs](https://jseek.co/en/explore) — Search and filter job postings across all indexed companies
+- [About](https://jseek.co/en/about) — Who built Job Seek, how it works, and our philosophy
+- [FAQ](https://jseek.co/en/faq) — Frequently asked questions about pricing, crawling, privacy, and more
+- [How We Index](https://jseek.co/en/how-we-index) — Crawling policy, rate limits, opt-out, and data handling
+- [License](https://jseek.co/en/license) — Application code is MIT; job data is CC BY-NC 4.0
+- [Privacy Policy](https://jseek.co/en/privacy-policy) — What data we collect and your GDPR rights
+- [Terms of Service](https://jseek.co/en/terms) — Usage terms and conditions
+
+## Contact
+
+business@colophon-group.org

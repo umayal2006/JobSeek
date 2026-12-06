@@ -1,0 +1,147 @@
+"use server";
+
+import {
+  getCompanyBySlug,
+  getCompanyPostings,
+  type CompanyDetail,
+  type SimilarCompaniesPage,
+} from "@/lib/actions/company";
+import { getCurrencyRates } from "@/lib/actions/search";
+import { parseSearchFilters, type ParsedSearchFilters } from "@/lib/actions/search-input";
+import { getPreferences } from "@/lib/actions/preferences";
+import { readAnonJobLanguagesCookie } from "@/lib/anon-preferences";
+import { getSession } from "@/lib/sessionCache";
+import { resolveCompanyPageJobLanguages } from "@/lib/company-job-languages";
+import { firstOf, idsOrUndefined, parseRangeParam, getGeoFromHeaders } from "@/lib/search/params";
+import { convertToEur } from "@/lib/salary";
+import type { SearchResultPosting } from "@/lib/search";
+
+const PAGE_SIZE = 20;
+
+export interface CompanyPageData {
+  company: CompanyDetail;
+  /** The cached shell has no results yet; load them browser-direct before rendering. */
+  postingsDeferred?: boolean;
+  /**
+   * Global peer totals for the server-rendered fallback when browser-direct
+   * search is disabled. Otherwise the strip loads directly after hydration.
+   */
+  similarCompanies?: SimilarCompaniesPage;
+  postings: SearchResultPosting[];
+  activeCount: number;
+  truncated?: boolean;
+  parsed: ParsedSearchFilters;
+  displayCurrency: string;
+  jobLanguages: string[];
+  languages: string[];
+  userLat: number | undefined;
+  userLng: number | undefined;
+  salaryCurrencyParam: string;
+  salaryMinDisplay: number | undefined;
+  salaryMaxDisplay: number | undefined;
+  experienceMin: number | undefined;
+  experienceMax: number | undefined;
+  showPostingId: string | null;
+}
+
+export async function fetchCompanyPageData(params: {
+  slug: string;
+  searchParams: Record<string, string | string[] | undefined>;
+  locale: string;
+}): Promise<CompanyPageData | null> {
+  const { slug, searchParams, locale } = params;
+
+  const company = await getCompanyBySlug(slug, locale);
+  if (!company) return null;
+
+  const q = firstOf(searchParams.q);
+  const qmode = firstOf(searchParams.qmode) === "literal" ? "literal" as const : undefined;
+  const loc = firstOf(searchParams.loc);
+  const occ = firstOf(searchParams.occ);
+  const sen = firstOf(searchParams.sen);
+  const tech = firstOf(searchParams.tech);
+  const wm = firstOf(searchParams.wm);
+  const etype = firstOf(searchParams.etype);
+  const show = firstOf(searchParams.show);
+  const sal = firstOf(searchParams.sal);
+  const salcur = firstOf(searchParams.salcur);
+  const exp = firstOf(searchParams.exp);
+
+  const { userLat, userLng } = await getGeoFromHeaders();
+
+  // Auth users persist `jobLanguages` in `user_preferences`; anon users
+  // mirror it into a cookie (issue #2850 + `anon-preferences.ts`).
+  const session = await getSession();
+  const [parsed, prefs, anonJobLangs] = await Promise.all([
+    parseSearchFilters({ q, qmode, loc, occ, sen, tech, wm, etype, locale, userLat, userLng }),
+    session ? getPreferences() : Promise.resolve(null),
+    session ? Promise.resolve(null) : readAnonJobLanguagesCookie(),
+  ]);
+
+  const storedJobLanguages = prefs?.jobLanguages ?? anonJobLangs ?? [];
+  const displayCurrency = prefs?.displayCurrency ?? "EUR";
+  const { jobLanguages, languages } = resolveCompanyPageJobLanguages(
+    storedJobLanguages,
+    locale,
+  );
+
+  const locationIds = idsOrUndefined(parsed.locations);
+  const occupationIds = idsOrUndefined(parsed.occupations);
+  const seniorityIds = idsOrUndefined(parsed.seniorities);
+  const technologyIds = idsOrUndefined(parsed.technologies);
+  const workMode = parsed.workMode.length > 0 ? parsed.workMode : undefined;
+  const employmentTypes =
+    parsed.employmentTypes.length > 0 ? parsed.employmentTypes : undefined;
+
+  const salaryCurrencyParam = salcur ?? displayCurrency;
+  const { min: salaryMinDisplay, max: salaryMaxDisplay } = parseRangeParam(sal);
+  // Convert user-currency filter amount to EUR — see explore-page-data.ts for the
+  // full rationale (issue #3178). `getCurrencyRates` is cache-backed
+  // (`cacheLife("hours")`), so this is not an extra DB round-trip in the
+  // steady state.
+  const rates =
+    salaryMinDisplay != null || salaryMaxDisplay != null
+      ? await getCurrencyRates()
+      : [];
+  const salaryMinEur = convertToEur(salaryMinDisplay, salaryCurrencyParam, rates);
+  const salaryMaxEur = convertToEur(salaryMaxDisplay, salaryCurrencyParam, rates);
+  const { min: experienceMin, max: experienceMax } = parseRangeParam(exp);
+
+  const postingsResult = await getCompanyPostings({
+    companyId: company.id,
+    keywords: parsed.keywords,
+    locationIds,
+    occupationIds,
+    seniorityIds,
+    technologyIds,
+    employmentTypes,
+    workMode,
+    salaryMinEur,
+    salaryMaxEur,
+    experienceMin,
+    experienceMax,
+    languages,
+    locale,
+    offset: 0,
+    limit: PAGE_SIZE,
+  });
+
+  return {
+    company,
+    postings: postingsResult.postings,
+    activeCount: postingsResult.activeCount,
+    truncated: postingsResult.truncated,
+    parsed,
+    displayCurrency,
+    jobLanguages,
+    languages,
+    userLat,
+    userLng,
+    salaryCurrencyParam,
+    salaryMinDisplay,
+    salaryMaxDisplay,
+    experienceMin,
+    experienceMax,
+    showPostingId: show ?? null,
+  };
+}

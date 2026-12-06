@@ -1,0 +1,104 @@
+name: Deploy Data Backups (Hetzner)
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: Backup service to reconcile after its dependency gates
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - postgresql
+          - typesense
+          - web-postgresql
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+concurrency:
+  group: hetzner-data-backup-production-sync
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    environment: production
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        service: ${{ fromJSON(inputs.service == 'all' && '["postgresql","typesense","web-postgresql"]' || format('["{0}"]', inputs.service)) }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+
+      - name: Bind deployment to the explicitly dispatched revision
+        id: deployment-revision
+        env:
+          CHECKOUT_SHA: ${{ github.sha }}
+          DISPATCH_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          test "$DISPATCH_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$CHECKOUT_SHA"
+          [[ "$CHECKOUT_SHA" =~ ^[0-9a-f]{40}$ ]]
+          echo "deploy_sha=$CHECKOUT_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Validate backup deployment artifacts
+        run: |
+          set -euo pipefail
+          python3 -m py_compile scripts/jobseek-data-backup.py
+          python3 -m py_compile scripts/verify-typesense-snapshot-mount.py
+          python3 -m py_compile deploy/backups/postgresql/configure-retention.py
+          python3 -m py_compile deploy/backups/web-postgresql/operations.py
+          bash -n deploy/backups/install-host.sh
+          bash -n deploy/backups/install-host-from-stdin.sh
+          bash -n deploy/backups/deploy-remote.sh
+          bash -n deploy/backups/postgresql/migrate-container.sh
+          bash -n deploy/backups/postgresql/mount-repository.sh
+          bash -n deploy/backups/postgresql/restore-drill.sh
+          bash -n deploy/backups/postgresql/smoke-repository.sh
+          bash -n deploy/backups/typesense/restore-drill.sh
+          bash -n deploy/backups/typesense/credential-rotation.sh
+          bash -n deploy/backups/postgresql/emergency-headroom.sh
+          bash -n deploy/backups/web-postgresql/protect-client-image.sh
+          bash -n deploy/backups/web-postgresql/restore-drill.sh
+          cd apps/crawler
+          uv run --frozen pytest tests/test_data_backup.py tests/test_typesense_backup_deployment.py tests/test_typesense_backup_credential_rotation.py tests/test_typesense_snapshot_mount.py tests/test_pgbackrest_retention.py tests/test_postgresql_emergency_headroom.py tests/test_web_postgresql_backup_image_gc.py -q
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        if: matrix.service == 'web-postgresql'
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        if: matrix.service == 'web-postgresql'
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Build the immutable company reference rehearsal bundle
+        if: matrix.service == 'web-postgresql'
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @jobseek/web build:company-reference:rehearsal
+          manifest=deploy/backups/web-postgresql/company-reference-bundle/manifest.json
+          python3 deploy/backups/web-postgresql/verify-rehearsal-bundle.py \
+            "$(dirname "$manifest")" "${{ github.sha }}" "$(sha256sum "$manifest" | cut -d' ' -f1)" 0100_company_references
+
+      - name: Copy and install over host-key-pinned native OpenSSH
+        env:
+          # Environment-scoped secrets are unavailable while GitHub expands
+          # the job matrix, so resolve them only after production is attached.
+          TARGET_HOST: ${{ matrix.service == 'postgresql' && secrets.HETZNER_POSTGRES_HOST || secrets.HETZNER_TYPESENSE_HOST }}
+          SSH_PRIVATE_KEY: ${{ secrets.HETZNER_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.HETZNER_BACKUP_KNOWN_HOSTS }}
+          BACKUP_SERVICE: ${{ matrix.service }}
+          DEPLOY_SHA: ${{ steps.deployment-revision.outputs.deploy_sha }}
+          JOBSEEK_TYPESENSE_BACKUP_KEY: ${{ matrix.service == 'typesense' && secrets.TYPESENSE_BACKUP_KEY || '' }}
+          JOBSEEK_WEB_DATABASE_URL: ${{ matrix.service == 'web-postgresql' && secrets.DATABASE_URL_UNPOOLED || '' }}
+        run: bash deploy/backups/deploy-remote.sh "$BACKUP_SERVICE" "$DEPLOY_SHA"

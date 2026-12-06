@@ -1,0 +1,13 @@
+[Unit]
+Description=Run the Jobseek ATS inventory candidate runner twice daily
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 UTC
+OnCalendar=*-*-* 15:00:00 UTC
+Persistent=true
+RandomizedDelaySec=45m
+AccuracySec=5m
+Unit=jobseek-ats-inventory.service
+
+[Install]
+WantedBy=timers.target

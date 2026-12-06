@@ -1,0 +1,86 @@
+name: Maybe auto-merge
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+  workflow_run:
+    workflows: ["CI", "CodeQL", "Crawler Deploy Gate"]
+    types: [completed]
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Optional PR number to retry"
+        required: false
+        type: string
+
+# Serialize all automatic merge leases, including scheduled and event retries.
+concurrency:
+  group: company-auto-merge
+  cancel-in-progress: false
+
+jobs:
+  label-and-merge:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: write
+      issues: write
+      pull-requests: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
+
+      - name: Capture trusted scripts
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/trusted-scripts"
+          cp .github/scripts/label-pr.sh "$RUNNER_TEMP/trusted-scripts/label-pr.sh"
+          cp .github/scripts/label_pr_csv_diff.py "$RUNNER_TEMP/trusted-scripts/label_pr_csv_diff.py"
+          cp .github/scripts/close-linked-company-request-issues.sh "$RUNNER_TEMP/trusted-scripts/close-linked-company-request-issues.sh"
+          cp .github/scripts/dispatch-company-production-sync.sh "$RUNNER_TEMP/trusted-scripts/dispatch-company-production-sync.sh"
+          cp .github/scripts/maybe-auto-merge-pr.sh "$RUNNER_TEMP/trusted-scripts/maybe-auto-merge-pr.sh"
+          cp .github/scripts/merge_company_csv_rebase.py "$RUNNER_TEMP/trusted-scripts/merge_company_csv_rebase.py"
+          cp .github/scripts/dispatch-pr-checks.sh "$RUNNER_TEMP/trusted-scripts/dispatch-pr-checks.sh"
+          chmod +x "$RUNNER_TEMP/trusted-scripts/"*.sh
+
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+
+      - name: Select PRs
+        id: prs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          INPUT_PR: ${{ github.event.inputs.pr || '' }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          .github/scripts/select-company-prs.sh
+
+      - name: Label, rebase, and merge
+        if: steps.prs.outputs.count != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TRUSTED_SCRIPTS_DIR: ${{ runner.temp }}/trusted-scripts
+        run: |
+          set -euo pipefail
+          failed=0
+          while IFS= read -r pr; do
+            [[ -z "$pr" ]] && continue
+            echo "::group::Process PR #$pr"
+            if PR="$pr" "$TRUSTED_SCRIPTS_DIR/maybe-auto-merge-pr.sh"; then
+              :
+            else
+              echo "::warning::PR #$pr failed; continuing the company queue"
+              failed=1
+            fi
+            echo "::endgroup::"
+          done < "${{ steps.prs.outputs.file }}"
+          exit "$failed"

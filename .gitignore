@@ -1,0 +1,43 @@
+.idea
+.claude/*
+!.claude/agents/
+!.claude/agents/**
+!.claude/commands/
+!.claude/commands/**
+node_modules
+.next
+dist
+.turbo
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+crawler.env.local
+
+# Lingui compiled catalogs (source .po files are tracked)
+apps/web/locales/*.js
+
+*.pem
+__pycache__/
+/apps/crawler/tmp/
+/apps/crawler/.workspace/
+/apps/crawler/ws-package/.venv/
+/apps/crawler/data/geonames/
+/apps/crawler/data/desc_cache.db
+/apps/crawler/data/dual_lang_results.json
+/apps/crawler/data/discovered_employers_ch.csv
+/apps/crawler/traces/
+.vercel
+.mcpregistry_*
+
+# Protected rehearsal bundle is generated from the exact reviewed revision.
+/deploy/backups/web-postgresql/company-reference-bundle/
+
+# Built immutable host deployment artifacts; CI builds them from this revision.
+/apps/crawler/scripts/crawler-deploy-tools-amd64
+/apps/crawler/scripts/crawler-deploy-tools-arm64
+/apps/crawler/scripts/crawler-deploy-tools.source
+/apps/crawler/scripts/crawler-deploy-tools.sha256
+
+# Immutable standalone Narrowed worker, built from the reviewed revision.
+/deploy/ai-filter-refresh/bundle/

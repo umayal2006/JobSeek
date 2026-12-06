@@ -1,0 +1,156 @@
+{
+  "schema": "jobseek.native-family917.production/v1",
+  "observed_at_utc": "2026-10-04T04:33:37.077618+00:00",
+  "goal_status": "active; full migration unfinished",
+  "release": {
+    "version": "0.13.917",
+    "source_revision": "990165526e328cddd05c271053ffd903d7a7a671",
+    "images": {
+      "CRAWLER_IMAGE_REF": "ghcr.io/colophon-group/jobseek-crawler@sha256:e8f8b1a4e9b935c080878b17cfe20d9a8c78c0edd241248b83cbf2fe00bb6174",
+      "BROWSER_IMAGE_REF": "ghcr.io/colophon-group/jobseek-crawler-browser@sha256:aa921fb8dadfde56456236e2be89d59d95297fc8864639a89ffdde51166c06f4",
+      "JOBSEEK_DEPLOY_REVISION": "990165526e328cddd05c271053ffd903d7a7a671"
+    },
+    "deployment_run": 37167862702,
+    "deployment_attempt": 2,
+    "deployment_and_promotion": "success",
+    "implementation_pr": 10257
+  },
+  "ownership": {
+    "b0_cohort": "cdom",
+    "routing_epoch": 157,
+    "b0_plan_digest": "c022d34e0261e142cf35471a61b856a82a0b1f192dbde1f5c9e57a69dda1bb40",
+    "b0_receipt_sha256": "29ecdc3e10908db33db9861374cef07479e681be7be79ffbe3383ff510332305",
+    "ordinary_plan_sha256": "62597f6b6541734082507d8d86087668efbcfbb5a3154e9697f0a3235003be5d",
+    "ordinary_projection_sha1": "1da6c4d802063a2654be601ed7e9404abb2a9c76",
+    "ordinary_receipt_sha256": "c6433ae4bec38646b1f46e1a2d31c9ce598c2b519a2aa1a4e8cd6119793210ee",
+    "ordinary_sql_state": "active",
+    "ordinary_redis_projection_persistent": true,
+    "canonical_members_observed": 3916,
+    "full_stack_readiness_and_restart_arming": "original installed driver success",
+    "http_health": {
+      "worker-1": 200,
+      "worker-2": 200,
+      "worker-3": 200,
+      "browser-1": 200,
+      "drain": 200,
+      "exporter": 200,
+      "lightpanda-claimant": 204,
+      "ordinary-go": 204
+    },
+    "serving_native_members": 3916,
+    "serving_by_provider": {
+      "ashby": 934,
+      "greenhouse": 2570,
+      "lever": 194,
+      "pinpoint": 104,
+      "recruitee": 114
+    }
+  },
+  "natural_processing": {
+    "strict_matching_completed_deadlines": 532,
+    "strict_deadline_mismatches": 3,
+    "completed_by_provider": {
+      "greenhouse": 537,
+      "ashby": 0,
+      "lever": 0,
+      "recruitee": 0,
+      "pinpoint": 0
+    },
+    "metrics": [
+      "jobseek_ordinary_go_ready 1",
+      "jobseek_ordinary_go_active_claims 5",
+      "jobseek_ordinary_go_claim_errors_total 0",
+      "crawler_tasks_total{kind=\"monitor\",status=\"failed\"} 1",
+      "crawler_tasks_total{kind=\"monitor\",status=\"succeeded\"} 531",
+      "crawler_tasks_total{kind=\"monitor\",status=\"unacknowledged\"} 5",
+      "crawler_runtime_origin_attempts_total{stage=\"monitor\",execution_class=\"http\",egress=\"direct\"} 537",
+      "crawler_runtime_origin_outcomes_total{stage=\"monitor\",execution_class=\"http\",egress=\"direct\",outcome=\"response\"} 537",
+      "crawler_runtime_origin_outcomes_total{stage=\"monitor\",execution_class=\"http\",egress=\"direct\",outcome=\"transport_error\"} 0",
+      "crawler_runtime_response_body_bytes_total{stage=\"monitor\",execution_class=\"http\",egress=\"direct\"} 46122058",
+      "crawler_runtime_executions_total{stage=\"monitor\",implementation=\"go\",outcome=\"success\"} 537",
+      "crawler_runtime_executions_total{stage=\"monitor\",implementation=\"go\",outcome=\"error\"} 0",
+      "crawler_runtime_executions_total{stage=\"monitor\",implementation=\"go\",outcome=\"cancelled\"} 0",
+      "crawler_runtime_output_items_total{stage=\"monitor\",implementation=\"go\"} 31369",
+      "crawler_monitor_jobs_discovered_total{profile=\"simple\",action=\"new\"} 3",
+      "crawler_monitor_jobs_discovered_total{profile=\"simple\",action=\"relisted\"} 0",
+      "crawler_monitor_jobs_discovered_total{profile=\"simple\",action=\"gone\"} 3",
+      "jobseek_ordinary_go_posting_touches_total 31083"
+    ],
+    "earlier_same_source_epoch155_new_postings_verified": 2,
+    "earlier_new_postings_field_proof": "Both active, title/locales present, completed fence, exact stored HTML hash and uploaded scalar description hash; publisher unreserved.",
+    "limits": [
+      "532 matching completed deadlines and3 stale Redis retry deadlines observed; required exact repair during original retirement before next ownership expansion.",
+      "Newly admitted providers have due queues but zero completed runs; bounded native selection returns after its oldest throttled domain. Regression reproduced in real PostgreSQL/Redis; candidate fix continues to another provider while preserving Lua priority/ownership guards.",
+      "Earlier epoch155 two committed receipts repaired by supported retirement; two earlier natural new postings retain title/locales/description/R2/hash proof.",
+      "External object bytes, whole-fleet publisher-policy and comparable density/cost acceptance not claimed."
+    ],
+    "strict_deadline_status": "FAIL: three completed receipts retain earlier Redis retry deadlines; SQL receipt/canonical deadlines agree",
+    "mismatch_boards": [
+      "cybrid-greenhouse",
+      "may-mobility-greenhouse",
+      "xometry-greenhouse"
+    ]
+  },
+  "coverage": {
+    "enabled_boards": 7885,
+    "enabled_registry_observed_at_utc": "2026-10-04T02:27:38.995395+00:00",
+    "boards_disabled_for_migration": 0,
+    "remaining_python_worker_processes": 4,
+    "python_playwright_chromium_retirement": "unfinished"
+  },
+  "handoff": {
+    "same_source_revision": "990165526e328cddd05c271053ffd903d7a7a671",
+    "ordinary2570_retirement": "success; both completed deadline mismatches repaired and full readiness restored",
+    "b0_rollback_retired_epoch": 156,
+    "selectors_cleared_before_reactivation": true,
+    "b0_reactivated_epoch": 157,
+    "original_wrappers_unchanged": true,
+    "ordinary3916_activation": "success after retained exact pending identity, natural SQL lease expiry and existing tokenless reaper",
+    "expired_legacy_reaper": {
+      "simple_reenqueued": 87,
+      "browser_reenqueued": 4,
+      "dead_lettered": 0,
+      "missing_config": 0,
+      "sql_mutations": 0,
+      "ordinary_owner_changes": 0,
+      "b0_changes": 0
+    },
+    "activation_retry_contract": "Same exact plan/projection activate retry succeeded; pending identity was not cancelled.",
+    "maintenance_lock": "Scheduled reconciliation finished naturally; no bypass or foreign oneoff termination"
+  },
+  "image_cache": {
+    "workflow_prs": [
+      10258,
+      10259
+    ],
+    "fixed_live_workflow_run": 37173383749,
+    "fixed_live_workflow_result": "success",
+    "credential_scope": "ephemeral CI packages:read; no standing token or scope expansion"
+  },
+  "resources": {
+    "comparable_whole_lane_cost_proof": false,
+    "limits": "Earlier epoch155 snapshot is historical; current comparable whole-lane measurement remains required."
+  },
+  "required_next": [
+    "Observe natural expanded-provider field effects and strict deadlines.",
+    "Deliver native Teamtailor RSS/skip worker candidate v0.13.918 through required gates and supported deployment; refresh canonical/cache admission.",
+    "Complete every remaining enabled monitor/detail/browser profile and mandatory Python runtime consumer.",
+    "Prove fleet fields/policy/freshness/conservation and comparable whole-lane resources/cost; exercise cold reversal and observation window.",
+    "Retire production Python, Playwright, Chromium and runtime-only legacy assets; preserve useful isolated offline Python."
+  ],
+  "admitted_provider_census": {
+    "observed_at_utc": "2026-10-04T03:49:47.555262+00:00",
+    "eligible": 3916,
+    "by_provider": {
+      "ashby": 934,
+      "greenhouse": 2570,
+      "lever": 194,
+      "pinpoint": 104,
+      "recruitee": 114
+    },
+    "canonical_unsupported": 3,
+    "cached_unsupported": 0,
+    "projection_mismatches": 0,
+    "ownership_granted": true
+  }
+}

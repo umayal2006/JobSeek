@@ -1,0 +1,48 @@
+"use client";
+
+import Link from "next/link";
+import { Plural } from "@lingui/react/macro";
+import { CompanyIcon } from "@/components/CompanyIcon";
+import type { SimilarCompany } from "@/lib/actions/company";
+import type { Locale } from "@/lib/i18n";
+
+type Props = {
+  company: SimilarCompany;
+  locale: Locale;
+};
+
+export function SimilarCompanyCard({ company, locale }: Props) {
+  // Defensive coercion: if a non-numeric snuck in (string from a
+  // Typesense edge case, undefined from a miss), ICU renders "NaN".
+  const count = Number.isFinite(company.activeJobCount)
+    ? (company.activeJobCount as number)
+    : Number(company.activeJobCount) || 0;
+  const href = `/${locale}/company/${company.slug}`;
+
+  return (
+    <li className="shrink-0 snap-start">
+      <Link
+        href={href}
+        prefetch={false}
+        className="flex h-full w-36 flex-col items-start gap-2 overflow-hidden rounded-md border border-border-soft bg-surface p-3 text-left transition-colors hover:border-primary/30 hover:bg-border-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      >
+        <CompanyIcon icon={company.icon} alt="" size={28} />
+        <span className="line-clamp-2 w-full min-w-0 text-sm font-medium text-foreground [overflow-wrap:anywhere]">
+          {company.name}
+        </span>
+        {/* mt-auto pushes the count to the bottom of the card so cards
+            with short vs long names still have a stable baseline for the
+            count line. */}
+        <span className="mt-auto text-xs text-muted">
+          <Plural
+            id="company.similar.positionCount"
+            comment="Active posting count on each similar-company card"
+            value={count}
+            one="# open position"
+            other="# open positions"
+          />
+        </span>
+      </Link>
+    </li>
+  );
+}

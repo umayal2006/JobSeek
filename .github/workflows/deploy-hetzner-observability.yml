@@ -1,0 +1,249 @@
+name: Deploy Hetzner Observability
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/crawler/alerts.yaml'
+      - 'deploy/observability/**'
+      - 'deploy/systemd/jobseek-alloy.service'
+      - 'deploy/systemd/jobseek-host-observability.*'
+      - 'deploy/systemd/jobseek-docker-gc.*'
+      - 'scripts/jobseek-host-observability.py'
+      - 'scripts/jobseek-docker-gc.py'
+      - 'scripts/codex-routine-status.py'
+      - 'scripts/sync-grafana-alertmanager.py'
+      - 'scripts/sync-grafana-rules.py'
+      - 'scripts/verify-grafana-host-metrics.py'
+      - 'docs/14-error-review-routine.md'
+      - 'docs/16-hetzner-maintenance.md'
+      - 'docs/19-data-backup-recovery.md'
+      - 'docs/audits/2026-07-22-hetzner-systems.md'
+      - '.github/workflows/deploy-hetzner-observability.yml'
+  workflow_dispatch:
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+concurrency:
+  group: hetzner-observability-production-sync
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          # The crawler host is Ubuntu 22.04 and runs the system Python 3.10.
+          python-version: "3.10"
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+      - name: Validate observability artifacts
+        run: |
+          set -euo pipefail
+          bash -n deploy/observability/install-host.sh
+          python3 -m py_compile deploy/observability/prune_rollbacks.py
+          python3 deploy/observability/test_prune_rollbacks.py
+          python3 deploy/observability/test_sampler_promotion.py
+          python3 -m py_compile scripts/codex-routine-status.py scripts/jobseek-host-observability.py scripts/jobseek-docker-gc.py scripts/sync-grafana-alertmanager.py scripts/sync-grafana-rules.py scripts/verify-grafana-host-metrics.py
+          uv run --python 3.10 --no-project python -c "import runpy; runpy.run_path('scripts/jobseek-docker-gc.py', run_name='jobseek_docker_gc')"
+          cd apps/crawler
+          uv run --frozen python ../../scripts/sync-grafana-alertmanager.py \
+            --dry-run --url https://grafana.example.com --api-key test-only
+          uv run --frozen python ../../scripts/sync-grafana-rules.py --dry-run
+          uv run --frozen pytest tests/test_alertmanager_paging.py tests/test_codex_routine_status.py tests/test_docker_gc.py tests/test_host_observability.py tests/test_observability_config.py tests/test_alloy_config.py tests/test_grafana_host_metrics.py -q
+      - name: Evaluate multi-service backup alert fixture
+        run: |
+          docker run --rm \
+            --entrypoint /bin/promtool \
+            -v "$PWD/apps/crawler:/workspace:ro" \
+            -w /workspace \
+            prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996 \
+            test rules tests/fixtures/backup-alerts.test.yaml
+
+  disable-paging:
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+      - name: Ensure production paging remains disabled
+        working-directory: apps/crawler
+        env:
+          GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
+          GRAFANA_API_KEY: ${{ secrets.GRAFANA_API_KEY }}
+        run: uv run --frozen python ../../scripts/sync-grafana-alertmanager.py --disable
+
+  deploy-hosts:
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: true
+      max-parallel: 1
+      matrix:
+        service: [crawler, postgresql, typesense]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve configured production host
+        env:
+          TARGET_HOST: ${{ matrix.service == 'crawler' && secrets.HETZNER_HOST || matrix.service == 'postgresql' && secrets.HETZNER_POSTGRES_HOST || secrets.HETZNER_TYPESENSE_HOST }}
+        run: test -n "$TARGET_HOST"
+
+      - name: Copy observability deployment artifacts
+        uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2bf7c90345 # v1.0.0
+        with:
+          host: ${{ matrix.service == 'crawler' && secrets.HETZNER_HOST || matrix.service == 'postgresql' && secrets.HETZNER_POSTGRES_HOST || secrets.HETZNER_TYPESENSE_HOST }}
+          username: root
+          key: ${{ secrets.HETZNER_SSH_KEY }}
+          source: scripts/jobseek-host-observability.py,scripts/jobseek-docker-gc.py,deploy/observability,deploy/systemd/jobseek-alloy.service,deploy/systemd/jobseek-host-observability.service,deploy/systemd/jobseek-host-observability.timer,deploy/systemd/jobseek-docker-gc.service,deploy/systemd/jobseek-docker-gc.timer,docs/16-hetzner-maintenance.md,docs/19-data-backup-recovery.md
+          target: /opt/jobseek-observability
+          overwrite: true
+
+      - name: Install pinned host telemetry
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+        env:
+          JOBSEEK_HOST_ROLE: ${{ matrix.service }}
+          JOBSEEK_OBSERVABILITY_DEPLOY_SHA: ${{ github.sha }}
+          GRAFANA_PROM_URL: ${{ secrets.GRAFANA_PROM_URL }}
+          GRAFANA_PROM_USERNAME: ${{ secrets.GRAFANA_PROM_USERNAME }}
+          GRAFANA_PROM_PASSWORD: ${{ secrets.GRAFANA_PROM_PASSWORD }}
+          GRAFANA_LOKI_URL: ${{ secrets.GRAFANA_LOKI_URL }}
+          GRAFANA_LOKI_USERNAME: ${{ secrets.GRAFANA_LOKI_USERNAME }}
+          GRAFANA_LOKI_PASSWORD: ${{ secrets.GRAFANA_LOKI_PASSWORD }}
+        with:
+          host: ${{ matrix.service == 'crawler' && secrets.HETZNER_HOST || matrix.service == 'postgresql' && secrets.HETZNER_POSTGRES_HOST || secrets.HETZNER_TYPESENSE_HOST }}
+          username: root
+          key: ${{ secrets.HETZNER_SSH_KEY }}
+          envs: JOBSEEK_HOST_ROLE,JOBSEEK_OBSERVABILITY_DEPLOY_SHA,GRAFANA_PROM_URL,GRAFANA_PROM_USERNAME,GRAFANA_PROM_PASSWORD,GRAFANA_LOKI_URL,GRAFANA_LOKI_USERNAME,GRAFANA_LOKI_PASSWORD
+          command_timeout: 20m
+          script: |
+            set -euo pipefail
+            cd /opt/jobseek-observability
+            bash deploy/observability/install-host.sh "$JOBSEEK_HOST_ROLE"
+            test "$(cat /var/lib/jobseek-observability/deployed-sha)" = "$JOBSEEK_OBSERVABILITY_DEPLOY_SHA"
+            systemctl is-active --quiet jobseek-alloy.service
+            systemctl is-active --quiet jobseek-host-observability.timer
+            systemctl is-active --quiet jobseek-docker-gc.timer
+            test "$(systemctl show --property=SubState --value jobseek-docker-gc.timer)" = waiting
+            docker_gc_next="$(systemctl show --property=NextElapseUSecMonotonic --value jobseek-docker-gc.timer)"
+            test -n "$docker_gc_next"
+            test "$docker_gc_next" != infinity
+            test "$docker_gc_next" != n/a
+            if [[ "$JOBSEEK_HOST_ROLE" == crawler ]]; then
+              runuser -u deploy -- grep -Eq '^[0-9a-f]{40}$' \
+                /var/lib/jobseek-reconciliation/deployed-sha
+              systemctl is-enabled --quiet jobseek-crawler-reconciliation.timer
+              systemctl is-active --quiet jobseek-crawler-reconciliation.timer
+            fi
+
+  verify-ingestion:
+    needs: deploy-hosts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - name: Record the completed deployment boundary
+        id: deployment-boundary
+        run: echo "completed_at=$(date +%s)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+      - name: Require fresh host textfile metrics in Grafana
+        working-directory: apps/crawler
+        env:
+          GRAFANA_PROM_URL: ${{ secrets.GRAFANA_PROM_URL }}
+          GRAFANA_PROM_USERNAME: ${{ secrets.GRAFANA_PROM_USERNAME }}
+          GRAFANA_PROM_PASSWORD: ${{ secrets.GRAFANA_PROM_PASSWORD }}
+        run: >-
+          uv run --frozen python ../../scripts/verify-grafana-host-metrics.py
+          --deployment-completed-at ${{ steps.deployment-boundary.outputs.completed_at }}
+          --convergence-seconds 300
+          --evidence-file "$RUNNER_TEMP/grafana-host-ingestion.json"
+
+      - name: Publish telemetry convergence evidence
+        if: always()
+        run: |
+          {
+            echo "### Post-deploy telemetry health"
+            if [[ -f "$RUNNER_TEMP/grafana-host-ingestion.json" ]]; then
+              echo '```json'
+              sed -n '1,320p' "$RUNNER_TEMP/grafana-host-ingestion.json"
+              echo '```'
+            else
+              echo "Verifier did not produce an evidence packet."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Preserve telemetry convergence evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: hetzner-observability-ingestion-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/grafana-host-ingestion.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  sync-rules:
+    needs: [disable-paging, verify-ingestion]
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+      - name: Transactionally sync Mimir alert rules
+        working-directory: apps/crawler
+        env:
+          GRAFANA_PROM_URL: ${{ secrets.GRAFANA_PROM_URL }}
+          GRAFANA_PROM_USERNAME: ${{ secrets.GRAFANA_PROM_USERNAME }}
+          GRAFANA_PROM_PASSWORD: ${{ secrets.GRAFANA_PROM_PASSWORD }}
+        run: uv run --frozen python ../../scripts/sync-grafana-rules.py
+
+  report:
+    needs: [deploy-hosts, verify-ingestion]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Classify deployment and telemetry outcomes
+        env:
+          INSTALL_RESULT: ${{ needs.deploy-hosts.result }}
+          TELEMETRY_RESULT: ${{ needs.verify-ingestion.result }}
+        run: |
+          set -euo pipefail
+          if [[ "$INSTALL_RESULT" != success ]]; then
+            classification=deploy_install_failed
+          elif [[ "$TELEMETRY_RESULT" != success ]]; then
+            classification=post_deploy_telemetry_health_failed
+          else
+            classification=deployment_and_telemetry_healthy
+          fi
+          {
+            echo "### Hetzner observability rollout"
+            echo "- Classification: \`$classification\`"
+            echo "- Host deploy/install: \`$INSTALL_RESULT\`"
+            echo "- Post-deploy telemetry health: \`$TELEMETRY_RESULT\`"
+          } >> "$GITHUB_STEP_SUMMARY"

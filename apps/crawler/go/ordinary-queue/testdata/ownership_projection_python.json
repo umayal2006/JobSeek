@@ -1,0 +1,82 @@
+{
+  "provenance": "Actual src.ordinary_ownership.ownership_projection on synthetic public inputs; full profile eligibility is tested independently.",
+  "cases": [
+    {
+      "name": "ordinary",
+      "payload": "{\"version\":\"jobseek.ordinary.ownership/v1\",\"routing_epoch\":163,\"source_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"members\":[{\"board_id\":\"00000000-0000-4000-8000-000000000001\",\"domain\":\"greenhouse\",\"kind\":\"monitor\",\"worker\":\"simple\",\"profile\":\"greenhouse.token-skip/v1\"}],\"routing_projection\":\"jobseek.ordinary.ownership-projection/v1\"}",
+      "plan_sha256": "0121aeda9240359ea11d2d54383df865ffe883a5c33702dd846c956ae3592a2c",
+      "projection": "{\"version\":\"jobseek.ordinary.ownership-projection/v1\",\"routing_epoch\":163,\"source_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"plan_sha256\":\"0121aeda9240359ea11d2d54383df865ffe883a5c33702dd846c956ae3592a2c\",\"members\":{\"00000000-0000-4000-8000-000000000001\":\"greenhouse\"}}",
+      "projection_sha1": "c94c38cacadcf519d05bd24d1fb63bfa197ba88a"
+    },
+    {
+      "name": "escaping",
+      "payload": "{\"version\":\"jobseek.ordinary.ownership/v1\",\"routing_epoch\":163,\"source_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"members\":[{\"board_id\":\"00000000-0000-4000-8000-000000000001\",\"domain\":\"fixture<>&-é-  \",\"kind\":\"monitor\",\"worker\":\"simple\",\"profile\":\"greenhouse.token-skip/v1\"}],\"routing_projection\":\"jobseek.ordinary.ownership-projection/v1\"}",
+      "plan_sha256": "ecb5c2bf705d14becefc563f847ee92408313a8424598a1410fd0a62d143b99d",
+      "projection": "{\"version\":\"jobseek.ordinary.ownership-projection/v1\",\"routing_epoch\":163,\"source_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"plan_sha256\":\"ecb5c2bf705d14becefc563f847ee92408313a8424598a1410fd0a62d143b99d\",\"members\":{\"00000000-0000-4000-8000-000000000001\":\"fixture\\u003c\\u003e\\u0026-é-\\u2028\\u2029\"}}",
+      "projection_sha1": "305504d1076694ce9b0828c33eefa79b789e74f9"
+    },
+    {
+      "name": "workday_detail",
+      "payload": "{\"version\":\"jobseek.ordinary.ownership/v1\",\"routing_epoch\":163,\"source_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"members\":[{\"board_id\":\"00000000-0000-4000-8000-000000000001\",\"domain\":\"workday\",\"kind\":\"monitor\",\"worker\":\"simple\",\"profile\":\"workday.cxs-urls/v1\"}],\"routing_projection\":\"jobseek.ordinary.ownership-projection/v1\",\"details\":[{\"board_id\":\"00000000-0000-4000-8000-000000000001\",\"domain\":\"fixture.wd1.myworkdayjobs.com\",\"profile\":\"workday.cxs-detail/v1\",\"worker\":\"simple\"}]}",
+      "plan_sha256": "c8082c6eb228b3a568d3842916f230be0f9e20341e3589aab98c895b696746cd",
+      "projection": "{\"version\":\"jobseek.ordinary.ownership-projection/v1\",\"routing_epoch\":163,\"source_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"plan_sha256\":\"c8082c6eb228b3a568d3842916f230be0f9e20341e3589aab98c895b696746cd\",\"members\":{\"00000000-0000-4000-8000-000000000001\":\"workday\"},\"details\":{\"00000000-0000-4000-8000-000000000001\":\"fixture.wd1.myworkdayjobs.com\"}}",
+      "projection_sha1": "06ad44d03c0935d6efc08ff7709979869a258891"
+    },
+    {
+      "name": "workday_detail_escaping",
+      "payload": "{\"version\":\"jobseek.ordinary.ownership/v1\",\"routing_epoch\":163,\"source_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"members\":[{\"board_id\":\"00000000-0000-4000-8000-000000000001\",\"domain\":\"workday\",\"kind\":\"monitor\",\"worker\":\"simple\",\"profile\":\"workday.cxs-urls/v1\"}],\"routing_projection\":\"jobseek.ordinary.ownership-projection/v1\",\"details\":[{\"board_id\":\"00000000-0000-4000-8000-000000000001\",\"domain\":\"fixture<>&-é-  \",\"profile\":\"workday.cxs-detail/v1\",\"worker\":\"simple\"}]}",
+      "plan_sha256": "4d990ce34ac75eac89a4a0717af23ae8af42f71dfa06aca7e2f73af9a93697fb",
+      "projection": "{\"version\":\"jobseek.ordinary.ownership-projection/v1\",\"routing_epoch\":163,\"source_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"plan_sha256\":\"4d990ce34ac75eac89a4a0717af23ae8af42f71dfa06aca7e2f73af9a93697fb\",\"members\":{\"00000000-0000-4000-8000-000000000001\":\"workday\"},\"details\":{\"00000000-0000-4000-8000-000000000001\":\"fixture\\u003c\\u003e\\u0026-é-\\u2028\\u2029\"}}",
+      "projection_sha1": "9cf6a21bc102cecd3e78f24fcf0fe08db2b849cd"
+    },
+    {
+      "name": "independent_jsonld_details",
+      "payload": "{\"version\":\"jobseek.ordinary.ownership/v1\",\"routing_epoch\":163,\"source_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"members\":[{\"board_id\":\"00000000-0000-4000-8000-000000000001\",\"domain\":\"greenhouse\",\"kind\":\"monitor\",\"worker\":\"simple\",\"profile\":\"greenhouse.token-skip/v1\"}],\"routing_projection\":\"jobseek.ordinary.ownership-projection/v1\",\"details\":[{\"board_id\":\"00000000-0000-4000-8000-000000000098\",\"domain\":\"*\",\"profile\":\"jsonld.direct-detail/v1\",\"worker\":\"simple\",\"company_id\":\"00000000-0000-4000-8000-000000000002\",\"effective_config_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"config\":{\"crawler_type\":\"dom\",\"metadata\":\"{\\\"scraper_type\\\":\\\"json-ld\\\"}\"}}]}",
+      "plan_sha256": "77ccdf30ebc9bc119ed476cf8553c0e727179f193be9f7510a2c8a811e737512",
+      "projection": "{\"version\":\"jobseek.ordinary.ownership-projection/v1\",\"routing_epoch\":163,\"source_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"plan_sha256\":\"77ccdf30ebc9bc119ed476cf8553c0e727179f193be9f7510a2c8a811e737512\",\"members\":{\"00000000-0000-4000-8000-000000000001\":\"greenhouse\"},\"details\":{\"00000000-0000-4000-8000-000000000098\":\"*\"}}",
+      "projection_sha1": "712b22d357672be79b9351081cccb9e4d5757d8a"
+    },
+    {
+      "name": "api_browser_monitor",
+      "payload": "{\"version\":\"jobseek.ordinary.ownership/v1\",\"routing_epoch\":163,\"source_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"members\":[{\"board_id\":\"00000000-0000-4000-8000-000000000001\",\"domain\":\"api-fixture.invalid\",\"kind\":\"monitor\",\"worker\":\"browser\",\"profile\":\"api_sniffer.browser-items/v1\"}],\"routing_projection\":\"jobseek.ordinary.ownership-projection/v1\"}",
+      "plan_sha256": "4314e1941c53d939d702a36df370b6e0aedd250b95f1eea4896038ec216dcde2",
+      "projection": "{\"version\":\"jobseek.ordinary.ownership-projection/v1\",\"routing_epoch\":163,\"source_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"plan_sha256\":\"4314e1941c53d939d702a36df370b6e0aedd250b95f1eea4896038ec216dcde2\",\"members\":{\"00000000-0000-4000-8000-000000000001\":\"api-fixture.invalid\"}}",
+      "projection_sha1": "4dca7430bf256385ac92c40b3bdfa5e0aa86c39c"
+    },
+    {
+      "name": "independent-notion-workspace",
+      "payload": "{\"version\":\"jobseek.ordinary.ownership/v1\",\"routing_epoch\":163,\"source_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"members\":[{\"board_id\":\"00000000-0000-4000-8000-000000000001\",\"domain\":\"greenhouse\",\"kind\":\"monitor\",\"worker\":\"simple\",\"profile\":\"greenhouse.token-skip/v1\"}],\"routing_projection\":\"jobseek.ordinary.ownership-projection/v1\",\"details\":[{\"board_id\":\"00000000-0000-4000-8000-000000000098\",\"domain\":\"fixture.notion.site\",\"profile\":\"notion.public-detail/v1\",\"worker\":\"simple\",\"company_id\":\"00000000-0000-4000-8000-000000000002\",\"effective_config_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"config\":{\"crawler_type\":\"notion\",\"board_url\":\"https://fixture.notion.site/jobs\",\"metadata\":\"{\\\"scraper_type\\\":\\\"notion\\\"}\"}}]}",
+      "plan_sha256": "8cab5048e401d0134b0ffe51b9aa546e6ae2763a2724dd0f6918ae33517a6b83",
+      "projection": "{\"version\":\"jobseek.ordinary.ownership-projection/v1\",\"routing_epoch\":163,\"source_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"plan_sha256\":\"8cab5048e401d0134b0ffe51b9aa546e6ae2763a2724dd0f6918ae33517a6b83\",\"members\":{\"00000000-0000-4000-8000-000000000001\":\"greenhouse\"},\"details\":{\"00000000-0000-4000-8000-000000000098\":\"fixture.notion.site\"}}",
+      "projection_sha1": "9874a4d7be968de0e7f7d3d1d961b327fdb1048b"
+    },
+    {
+      "name": "independent-pdf-detail",
+      "payload": "{\"version\":\"jobseek.ordinary.ownership/v1\",\"routing_epoch\":163,\"source_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"members\":[{\"board_id\":\"00000000-0000-4000-8000-000000000001\",\"domain\":\"greenhouse\",\"kind\":\"monitor\",\"worker\":\"simple\",\"profile\":\"greenhouse.token-skip/v1\"}],\"routing_projection\":\"jobseek.ordinary.ownership-projection/v1\",\"details\":[{\"board_id\":\"00000000-0000-4000-8000-000000000098\",\"domain\":\"*\",\"profile\":\"pdf.public-detail/v1\",\"worker\":\"simple\",\"company_id\":\"00000000-0000-4000-8000-000000000002\",\"effective_config_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"config\":{\"crawler_type\":\"dom\",\"board_url\":\"https://careers.example.com/jobs\",\"metadata\":\"{\\\"scraper_type\\\":\\\"pdf\\\",\\\"scraper_config\\\":{\\\"title_source\\\":\\\"text\\\"}}\"}}]}",
+      "plan_sha256": "6b8fd8c7cb374ddf263c9292dddc3556dcc25862c25d2a6c5c775d188a1c2b96",
+      "projection": "{\"version\":\"jobseek.ordinary.ownership-projection/v1\",\"routing_epoch\":163,\"source_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"plan_sha256\":\"6b8fd8c7cb374ddf263c9292dddc3556dcc25862c25d2a6c5c775d188a1c2b96\",\"members\":{\"00000000-0000-4000-8000-000000000001\":\"greenhouse\"},\"details\":{\"00000000-0000-4000-8000-000000000098\":\"*\"}}",
+      "projection_sha1": "7efa3e326f859d4d827a59b15f6e0d7af95e287d"
+    },
+    {
+      "name": "seek_detail",
+      "payload": "{\"version\":\"jobseek.ordinary.ownership/v1\",\"routing_epoch\":163,\"source_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"members\":[{\"board_id\":\"00000000-0000-4000-8000-000000000001\",\"domain\":\"greenhouse\",\"kind\":\"monitor\",\"worker\":\"simple\",\"profile\":\"greenhouse.token-skip/v1\"}],\"routing_projection\":\"jobseek.ordinary.ownership-projection/v1\",\"details\":[{\"board_id\":\"00000000-0000-4000-8000-000000000098\",\"domain\":\"*\",\"profile\":\"seek.graphql-detail/v1\",\"worker\":\"simple\",\"company_id\":\"00000000-0000-4000-8000-000000000002\",\"effective_config_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"config\":{\"crawler_type\":\"seek\",\"board_url\":\"https://au.seek.com/jobs?advertiserid=9094357\",\"metadata\":\"{\\\"scraper_type\\\":\\\"seek\\\"}\"}}]}",
+      "plan_sha256": "3f7c561dc2eca4e29a242d206c7a40989635ecdc0155178228b321cbff819f08",
+      "projection": "{\"version\":\"jobseek.ordinary.ownership-projection/v1\",\"routing_epoch\":163,\"source_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"plan_sha256\":\"3f7c561dc2eca4e29a242d206c7a40989635ecdc0155178228b321cbff819f08\",\"members\":{\"00000000-0000-4000-8000-000000000001\":\"greenhouse\"},\"details\":{\"00000000-0000-4000-8000-000000000098\":\"*\"}}",
+      "projection_sha1": "5c7727e3604752497eee6f3d3ae22b5483cc39a2"
+    },
+    {
+      "name": "brassring_browser_monitor",
+      "payload": "{\"version\":\"jobseek.ordinary.ownership/v1\",\"routing_epoch\":163,\"source_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"members\":[{\"board_id\":\"00000000-0000-4000-8000-000000000001\",\"domain\":\"jobs.example.net\",\"kind\":\"monitor\",\"worker\":\"browser\",\"profile\":\"brassring.session-items/v1\"}],\"routing_projection\":\"jobseek.ordinary.ownership-projection/v1\"}",
+      "plan_sha256": "f79878e21fa893d979fdf18045a88e764754cf3b1b99636dc32a47ba4bf6cd50",
+      "projection": "{\"version\":\"jobseek.ordinary.ownership-projection/v1\",\"routing_epoch\":163,\"source_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"plan_sha256\":\"f79878e21fa893d979fdf18045a88e764754cf3b1b99636dc32a47ba4bf6cd50\",\"members\":{\"00000000-0000-4000-8000-000000000001\":\"jobs.example.net\"}}",
+      "projection_sha1": "4a3bf6f5bd818782d0a213164077eb57f3e5ce19"
+    },
+    {
+      "name": "njoyn_browser_monitor",
+      "payload": "{\"version\":\"jobseek.ordinary.ownership/v1\",\"routing_epoch\":163,\"source_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"members\":[{\"board_id\":\"00000000-0000-4000-8000-000000000001\",\"domain\":\"jobs.example.net\",\"kind\":\"monitor\",\"worker\":\"browser\",\"profile\":\"njoyn.session-urls/v1\"}],\"routing_projection\":\"jobseek.ordinary.ownership-projection/v1\"}",
+      "plan_sha256": "8715a57525a914a69bb6fb262c94fcce15157228c682fcc964a7bedca71b95f8",
+      "projection": "{\"version\":\"jobseek.ordinary.ownership-projection/v1\",\"routing_epoch\":163,\"source_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"plan_sha256\":\"8715a57525a914a69bb6fb262c94fcce15157228c682fcc964a7bedca71b95f8\",\"members\":{\"00000000-0000-4000-8000-000000000001\":\"jobs.example.net\"}}",
+      "projection_sha1": "4373b3aab01e2c61082275500d75dca4e9845191"
+    }
+  ]
+}

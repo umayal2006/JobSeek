@@ -1,0 +1,261 @@
+rule_files:
+  - ../../alerts.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - name: daily WAL growth and expiration do not predict repository exhaustion
+    interval: 4h
+    input_series:
+      - series: &postgresql_repository_available 'node_filesystem_avail_bytes{job="integrations/unix",host_role="postgresql",instance="jobseek-postgresql",fstype="cifs",mountpoint="/mnt/jobseek-postgresql-backups"}'
+        values: '900-85x5 900-85x5 900-85x5 900-85x5 900-85x5 900-85x5 900-85x5 900-85x5'
+      - series: &postgresql_repository_size 'node_filesystem_size_bytes{job="integrations/unix",host_role="postgresql",instance="jobseek-postgresql",fstype="cifs",mountpoint="/mnt/jobseek-postgresql-backups"}'
+        values: '1000x47'
+    alert_rule_test:
+      - eval_time: 7d20h4m
+        alertname: PostgreSQLBackupRepositoryHeadroomLow
+        exp_alerts: []
+
+  - name: persistent decline predicts repository exhaustion above the free-space floor
+    interval: 4h
+    input_series:
+      - series: *postgresql_repository_available
+        values: '1500-18x47'
+      - series: *postgresql_repository_size
+        values: '1600x47'
+    alert_rule_test:
+      - eval_time: 7d20h4m
+        alertname: PostgreSQLBackupRepositoryHeadroomLow
+        exp_alerts: &postgresql_repository_alert
+          - exp_labels:
+              owner: codex-error-review
+              page: production
+              route: codex-daily
+              service: postgresql-backup
+              severity: critical
+            exp_annotations:
+              summary: PostgreSQL backup repository is consuming its safety margin
+              description: |
+                The encrypted repository is below 35% free or its daily low-water
+                trend projects exhaustion within seven days. Verify that bounded
+                archive retention is expiring obsolete WAL before the data Volume fills.
+              runbook: https://github.com/colophon-group/jobseek/blob/main/docs/19-data-backup-recovery.md#postgresql-backup-operation
+
+  - name: repository below 35 percent free alerts without forecast history
+    interval: 1m
+    input_series:
+      - series: *postgresql_repository_available
+        values: '300x7'
+      - series: *postgresql_repository_size
+        values: '1000x7'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: PostgreSQLBackupRepositoryHeadroomLow
+        exp_alerts: *postgresql_repository_alert
+
+  - name: active running timer does not raise a unit alert
+    interval: 1m
+    input_series:
+      - series: 'jobseek_host_unit_active{instance="jobseek-crawler-browser",host_role="crawler",unit="jobseek-docker-gc.timer"}'
+        values: '1x7'
+      - series: 'jobseek_host_timer_scheduled{instance="jobseek-crawler-browser",host_role="crawler",unit="jobseek-docker-gc.timer"}'
+        values: '1x7'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: RequiredHostUnitInactive
+        exp_alerts: []
+
+  - name: inactive timer produces one deduplicated unit alert
+    interval: 1m
+    input_series:
+      - series: 'jobseek_host_unit_active{instance="jobseek-crawler-browser",host_role="crawler",unit="jobseek-docker-gc.timer"}'
+        values: '0x7'
+      - series: 'jobseek_host_timer_scheduled{instance="jobseek-crawler-browser",host_role="crawler",unit="jobseek-docker-gc.timer"}'
+        values: '0x7'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: RequiredHostUnitInactive
+        exp_alerts:
+          - exp_labels:
+              host_role: crawler
+              instance: jobseek-crawler-browser
+              owner: codex-error-review
+              route: codex-daily
+              service: fleet-runtime
+              severity: high
+              unit: jobseek-docker-gc.timer
+            exp_annotations:
+              summary: Required unit jobseek-docker-gc.timer is inactive or unscheduled on jobseek-crawler-browser
+              description: A required service has remained inactive, or a required timer has remained elapsed or otherwise unscheduled, for five minutes.
+              runbook: https://github.com/colophon-group/jobseek/blob/main/docs/16-hetzner-maintenance.md#fleet-observability
+
+  - name: active but elapsed host timer is actionable
+    interval: 1m
+    input_series:
+      - series: 'jobseek_host_timer_scheduled{instance="jobseek-crawler-browser",host_role="crawler",unit="jobseek-docker-gc.timer"}'
+        values: '0x7'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: RequiredHostUnitInactive
+        exp_alerts:
+          - exp_labels:
+              host_role: crawler
+              instance: jobseek-crawler-browser
+              owner: codex-error-review
+              route: codex-daily
+              service: fleet-runtime
+              severity: high
+              unit: jobseek-docker-gc.timer
+            exp_annotations:
+              summary: Required unit jobseek-docker-gc.timer is inactive or unscheduled on jobseek-crawler-browser
+              description: A required service has remained inactive, or a required timer has remained elapsed or otherwise unscheduled, for five minutes.
+              runbook: https://github.com/colophon-group/jobseek/blob/main/docs/16-hetzner-maintenance.md#fleet-observability
+
+  - name: crawler scrape availability counts zero-valued targets
+    interval: 1m
+    input_series:
+      - series: 'up{job="crawler",instance="ordinary-go"}'
+        values: '0x5'
+      - series: 'up{job="crawler",instance="exporter"}'
+        values: '1x5'
+      - series: 'up{job="crawler",instance="drain"}'
+        values: '1x5'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: NoMetricsFromCrawler
+        exp_alerts:
+          - exp_labels:
+              owner: codex-error-review
+              page: production
+              route: codex-daily
+              service: crawler
+              severity: critical
+            exp_annotations:
+              summary: One or more crawler scrape targets are unavailable
+              description: |
+                Fewer than three expected targets (ordinary-go, exporter, drain)
+                were healthy for three minutes. Check the crawler container and
+                Alloy collector health in the fleet metrics, then inspect remote
+                write delivery to Grafana Cloud.
+              runbook: https://github.com/colophon-group/jobseek/blob/main/docs/16-hetzner-maintenance.md#fleet-observability
+
+  - name: crawler scrape availability stays quiet with all three targets healthy
+    interval: 1m
+    input_series:
+      - series: 'up{job="crawler",instance="ordinary-go"}'
+        values: '1x5'
+      - series: 'up{job="crawler",instance="exporter"}'
+        values: '1x5'
+      - series: 'up{job="crawler",instance="drain"}'
+        values: '1x5'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: NoMetricsFromCrawler
+        exp_alerts: []
+
+  - name: crawler scrape availability ignores one transient failed scrape
+    interval: 30s
+    input_series:
+      - series: 'up{job="crawler",instance="ordinary-go"}'
+        values: '1 1 0 1x6'
+      - series: 'up{job="crawler",instance="exporter"}'
+        values: '1x9'
+      - series: 'up{job="crawler",instance="drain"}'
+        values: '1x9'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: NoMetricsFromCrawler
+        exp_alerts: []
+
+  - name: crawler scrape availability catches complete absence
+    interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: NoMetricsFromCrawler
+        exp_alerts:
+          - exp_labels:
+              owner: codex-error-review
+              page: production
+              route: codex-daily
+              service: crawler
+              severity: critical
+            exp_annotations:
+              summary: One or more crawler scrape targets are unavailable
+              description: |
+                Fewer than three expected targets (ordinary-go, exporter, drain)
+                were healthy for three minutes. Check the crawler container and
+                Alloy collector health in the fleet metrics, then inspect remote
+                write delivery to Grafana Cloud.
+              runbook: https://github.com/colophon-group/jobseek/blob/main/docs/16-hetzner-maintenance.md#fleet-observability
+
+  - name: two backup services on one host retain distinct alert identities
+    interval: 1m
+    input_series:
+      - series: 'jobseek_backup_last_attempt_success{instance="jobseek-typesense",host_role="typesense",service="typesense"}'
+        values: '0x5'
+      - series: 'jobseek_backup_last_attempt_success{instance="jobseek-typesense",host_role="typesense",service="web-postgresql"}'
+        values: '0x5'
+      - series: 'jobseek_backup_last_success_unixtime{instance="jobseek-typesense",host_role="typesense",service="typesense"}'
+        values: '-200000x5'
+      - series: 'jobseek_backup_last_success_unixtime{instance="jobseek-typesense",host_role="typesense",service="web-postgresql"}'
+        values: '-200000x5'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: DataBackupFailed
+        exp_alerts:
+          - exp_labels:
+              component: data-backup
+              host_role: typesense
+              instance: jobseek-typesense
+              owner: codex-error-review
+              page: production
+              route: codex-daily
+              service: typesense
+              severity: critical
+            exp_annotations:
+              summary: typesense backup failed on jobseek-typesense
+              description: The latest application-data backup attempt failed. The native repository is now the only recovery path; investigate immediately and preserve existing artifacts.
+              runbook: https://github.com/colophon-group/jobseek/blob/main/docs/19-data-backup-recovery.md#failure-and-removal-gates
+          - exp_labels:
+              component: data-backup
+              host_role: typesense
+              instance: jobseek-typesense
+              owner: codex-error-review
+              page: production
+              route: codex-daily
+              service: web-postgresql
+              severity: critical
+            exp_annotations:
+              summary: web-postgresql backup failed on jobseek-typesense
+              description: The latest application-data backup attempt failed. The native repository is now the only recovery path; investigate immediately and preserve existing artifacts.
+              runbook: https://github.com/colophon-group/jobseek/blob/main/docs/19-data-backup-recovery.md#failure-and-removal-gates
+      - eval_time: 4m
+        alertname: DataBackupStale
+        exp_alerts:
+          - exp_labels:
+              component: data-backup
+              host_role: typesense
+              instance: jobseek-typesense
+              owner: codex-error-review
+              page: production
+              route: codex-daily
+              service: typesense
+              severity: critical
+            exp_annotations:
+              summary: typesense backup is stale on jobseek-typesense
+              description: No successful application-data backup has completed inside its recovery window (9 hours for web PostgreSQL; 36 hours for daily data services).
+              runbook: https://github.com/colophon-group/jobseek/blob/main/docs/19-data-backup-recovery.md#failure-and-removal-gates
+          - exp_labels:
+              component: data-backup
+              host_role: typesense
+              instance: jobseek-typesense
+              owner: codex-error-review
+              page: production
+              route: codex-daily
+              service: web-postgresql
+              severity: critical
+            exp_annotations:
+              summary: web-postgresql backup is stale on jobseek-typesense
+              description: No successful application-data backup has completed inside its recovery window (9 hours for web PostgreSQL; 36 hours for daily data services).
+              runbook: https://github.com/colophon-group/jobseek/blob/main/docs/19-data-backup-recovery.md#failure-and-removal-gates

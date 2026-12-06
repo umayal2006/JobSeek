@@ -1,0 +1,347 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jobseek.ch/schemas/crawler-runtime-measurement-v1.json",
+  "additionalProperties": false,
+  "properties": {
+    "capture": {
+      "additionalProperties": false,
+      "properties": {
+        "origin_requests_made": {"const": 0},
+        "read_only": {"const": true},
+        "source": {"const": "prometheus-read-api"},
+        "targets_revision": {"minLength": 1, "type": "string"}
+      },
+      "required": ["origin_requests_made", "read_only", "source", "targets_revision"],
+      "type": "object"
+    },
+    "evidence_gaps": {"items": {"minLength": 1, "type": "string"}, "type": "array", "uniqueItems": true},
+    "implementation": {"minLength": 1, "type": "string"},
+    "measurement_id": {"minLength": 1, "type": "string"},
+    "roles": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "cost_category": {"enum": ["worker", "browser", "runtime-support"]},
+          "capability_mix": {"$ref": "#/$defs/capabilityMix"},
+          "discovery_concurrency_per_instance": {"exclusiveMinimum": 0, "type": ["number", "null"]},
+          "descendant_process_cpu_seconds": {"minimum": 0, "type": ["number", "null"]},
+          "egress_coverage": {"items": {"$ref": "#/$defs/egressCoverage"}, "type": "array"},
+          "execution_class": {
+            "description": "Worker execution context only. The browser value does not identify or meter a Lightpanda or Chromium backend.",
+            "enum": ["http", "browser", "support"]
+          },
+          "instance_count": {"minimum": 1, "type": "integer"},
+          "lanes": {"items": {"$ref": "#/$defs/lane"}, "type": "array"},
+          "memory_limit_bytes_per_instance": {"type": ["integer", "null"]},
+          "monitor_concurrency_per_instance": {"exclusiveMinimum": 0, "type": ["number", "null"]},
+          "peak_rss_bytes_per_instance": {"minimum": 0, "type": "number"},
+          "process_cpu_seconds": {"minimum": 0, "type": "number"},
+          "process_tree_cpu_scope": {"enum": ["one-crawler-role-container-per-target", null]},
+          "process_tree_cpu_source": {"enum": ["container-cgroup-v2", null]},
+          "process_tree_coverage": {"items": {"$ref": "#/$defs/processTreeCoverage"}, "type": "array"},
+          "process_tree_peak_rss_bytes_per_instance": {"minimum": 0, "type": ["number", "null"]},
+          "process_tree_successful_samples": {"minimum": 1, "type": ["integer", "null"]},
+          "resource_scope": {"enum": ["root-process", "process-tree"]},
+          "retry_events": {"minimum": 0, "type": ["number", "null"]},
+          "retry_coverage": {"items": {"$ref": "#/$defs/retryCoverage"}, "type": "array"},
+          "role": {"minLength": 1, "type": "string"},
+          "root_peak_rss_bytes_per_instance": {"minimum": 0, "type": "number"},
+          "root_process_cpu_seconds": {"minimum": 0, "type": "number"},
+          "target_ids": {"items": {"minLength": 1, "type": "string"}, "minItems": 1, "type": "array", "uniqueItems": true},
+          "vcpu_limit_per_instance": {"type": ["number", "null"]}
+        },
+        "required": ["role", "execution_class", "cost_category", "instance_count", "target_ids", "discovery_concurrency_per_instance", "monitor_concurrency_per_instance", "vcpu_limit_per_instance", "memory_limit_bytes_per_instance", "resource_scope", "process_tree_cpu_source", "process_tree_cpu_scope", "root_process_cpu_seconds", "descendant_process_cpu_seconds", "process_cpu_seconds", "root_peak_rss_bytes_per_instance", "process_tree_peak_rss_bytes_per_instance", "peak_rss_bytes_per_instance", "process_tree_successful_samples", "process_tree_coverage", "retry_events", "lanes"],
+        "allOf": [
+          {
+            "if": {"properties": {"resource_scope": {"const": "process-tree"}}, "required": ["resource_scope"]},
+            "then": {
+              "properties": {
+                "descendant_process_cpu_seconds": {"minimum": 0, "type": "number"},
+                "process_tree_cpu_scope": {"const": "one-crawler-role-container-per-target"},
+                "process_tree_cpu_source": {"const": "container-cgroup-v2"},
+                "process_tree_coverage": {"items": {"$ref": "#/$defs/completeProcessTreeCoverage"}, "minItems": 1, "type": "array"},
+                "process_tree_peak_rss_bytes_per_instance": {"minimum": 0, "type": "number"},
+                "process_tree_successful_samples": {"minimum": 1, "type": "integer"}
+              }
+            },
+            "else": {
+              "properties": {
+                "descendant_process_cpu_seconds": {"type": "null"},
+                "process_tree_cpu_scope": {"type": "null"},
+                "process_tree_cpu_source": {"type": "null"},
+                "process_tree_peak_rss_bytes_per_instance": {"type": "null"},
+                "process_tree_successful_samples": {"type": "null"}
+              }
+            }
+          }
+          ,
+          {
+            "if": {
+              "properties": {
+                "execution_class": {"const": "browser"},
+                "resource_scope": {"const": "process-tree"}
+              },
+              "required": ["execution_class", "resource_scope"]
+            },
+            "then": {
+              "properties": {
+                "retry_coverage": {
+                  "items": {"$ref": "#/$defs/completeRetryCoverage"},
+                  "minItems": 3,
+                  "type": "array"
+                },
+                "retry_events": {"minimum": 0, "type": "number"}
+              },
+              "required": ["retry_coverage"]
+            }
+          }
+        ],
+        "type": "object"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "schema_version": {"const": "jobseek.crawler-runtime-measurement/v1"},
+    "source_releases": {"items": {"minLength": 1, "type": "string"}, "minItems": 1, "type": "array", "uniqueItems": true},
+    "source_revision": {"minLength": 1, "type": "string"},
+    "window": {
+      "additionalProperties": false,
+      "properties": {
+        "end_at": {"format": "date-time", "type": "string"},
+        "seconds": {"minimum": 300, "type": "integer"},
+        "start_at": {"format": "date-time", "type": "string"}
+      },
+      "required": ["start_at", "end_at", "seconds"],
+      "type": "object"
+    },
+    "workload_revision": {"minLength": 1, "type": "string"}
+  },
+  "required": ["schema_version", "measurement_id", "workload_revision", "implementation", "source_revision", "source_releases", "window", "capture", "roles", "evidence_gaps"],
+  "type": "object",
+  "$defs": {
+    "completeProcessTreeCoverage": {
+      "allOf": [
+        {"$ref": "#/$defs/processTreeCoverage"},
+        {
+          "properties": {
+            "counter_resets": {"const": 0},
+            "coverage_ratio": {"maximum": 1, "minimum": 0.95, "type": "number"},
+            "end_covered": {"const": true},
+            "expected_samples": {"minimum": 2, "type": "integer"},
+            "failed_samples": {"const": 0},
+            "gap_samples": {"const": 0},
+            "missing_samples": {"minimum": 0, "type": "integer"},
+            "sampler_restarts": {"const": 0},
+            "sample_interval_seconds": {"exclusiveMinimum": 0, "maximum": 1, "type": "number"},
+            "start_covered": {"const": true},
+            "successful_samples": {"minimum": 1, "type": "integer"}
+            ,"start_observation_sequence": {"minimum": 1, "type": "integer"}
+            ,"end_observation_sequence": {"minimum": 1, "type": "integer"}
+            ,"paired_start": {"const": true}
+            ,"paired_end": {"const": true}
+            ,"strict_timing": {"$ref": "#/$defs/completeStrictTimingCoverage"}
+            ,"complete": {"const": true}
+          },
+          "required": ["strict_timing"]
+        }
+      ]
+    },
+    "capabilityCoverage": {
+      "additionalProperties": false,
+      "properties": {
+        "complete": {"type": "boolean"},
+        "complete_targets": {"minimum": 0, "type": "integer"},
+        "expected_targets": {"minimum": 1, "type": "integer"},
+        "stage": {"enum": ["monitor", "detail"]}
+      },
+      "required": ["stage", "expected_targets", "complete_targets", "complete"],
+      "type": "object"
+    },
+    "capabilityExecution": {
+      "additionalProperties": false,
+      "properties": {
+        "capability": {"pattern": "^(?:[a-z0-9][a-z0-9_-]{0,63}|_unknown)$", "type": "string"},
+        "executions": {"minimum": 1, "type": "integer"},
+        "outcome": {"enum": ["success", "cancelled", "error", "incomplete"]},
+        "stage": {"enum": ["monitor", "detail"]}
+      },
+      "required": ["stage", "capability", "outcome", "executions"],
+      "type": "object"
+    },
+    "capabilityMix": {
+      "additionalProperties": false,
+      "properties": {
+        "coverage": {"items": {"$ref": "#/$defs/capabilityCoverage"}, "type": "array"},
+        "executions": {"items": {"$ref": "#/$defs/capabilityExecution"}, "type": "array"},
+        "implementation": {"const": "python"}
+      },
+      "required": ["implementation", "coverage", "executions"],
+      "type": "object"
+    },
+    "egressCoverage": {
+      "additionalProperties": false,
+      "properties": {
+        "complete": {"type": "boolean"},
+        "complete_targets": {"minimum": 0, "type": "integer"},
+        "counter_resets": {"minimum": 0, "type": ["integer", "null"]},
+        "egress": {"enum": ["direct", "proxy"]},
+        "execution_class": {
+          "description": "Worker execution context only; browser-labelled shared HTTP is auxiliary worker traffic, not browser-engine transport.",
+          "enum": ["http", "browser"]
+        },
+        "expected_targets": {"minimum": 1, "type": "integer"},
+        "origin_attempts": {"minimum": 0, "type": ["integer", "null"]},
+        "response_bytes": {"minimum": 0, "type": ["integer", "null"]},
+        "responses": {"minimum": 0, "type": ["integer", "null"]},
+        "scope": {
+          "const": "shared-http-transport",
+          "description": "Counts only the crawler shared HTTP client. It excludes Lightpanda and Chromium page/subresource transport and cgroup cost."
+        },
+        "stage": {"enum": ["monitor", "detail"]},
+        "transport_errors": {"minimum": 0, "type": ["integer", "null"]}
+      },
+      "required": ["stage", "execution_class", "egress", "scope", "expected_targets", "complete_targets", "complete", "counter_resets", "origin_attempts", "responses", "transport_errors", "response_bytes"],
+      "type": "object"
+    },
+    "lane": {
+      "additionalProperties": false,
+      "properties": {
+        "attempted_cycles": {"minimum": 0, "type": "number"},
+        "execution_class": {
+          "description": "Worker execution context only. It is not a browser-backend dimension.",
+          "enum": ["http", "browser"]
+        },
+        "origin_attempts": {"type": ["number", "null"]},
+        "response_bytes": {"type": ["number", "null"]},
+        "stage": {"enum": ["monitor", "detail"]},
+        "successful_cycles": {"minimum": 0, "type": "number"},
+        "task_active_seconds": {"minimum": 0, "type": "number"}
+      },
+      "required": ["stage", "execution_class", "successful_cycles", "attempted_cycles", "task_active_seconds", "origin_attempts", "response_bytes"],
+      "type": "object"
+    },
+    "processTreeCoverage": {
+      "additionalProperties": false,
+      "properties": {
+        "boundary_tolerance_seconds": {"const": 60},
+        "counter_resets": {"minimum": 0, "type": ["integer", "null"]},
+        "coverage_ratio": {"maximum": 1, "minimum": 0, "type": ["number", "null"]},
+        "end_covered": {"type": "boolean"},
+        "expected_samples": {"minimum": 0, "type": ["integer", "null"]},
+        "failed_samples": {"minimum": 0, "type": ["integer", "null"]},
+        "gap_samples": {"minimum": 0, "type": ["integer", "null"]},
+        "missing_samples": {"minimum": 0, "type": ["integer", "null"]},
+        "required_coverage_ratio": {"const": 0.95},
+        "sampler_restarts": {"minimum": 0, "type": ["integer", "null"]},
+        "sample_interval_seconds": {"exclusiveMinimum": 0, "type": ["number", "null"]},
+        "start_covered": {"type": "boolean"},
+        "start_observation_sequence": {"minimum": 0, "type": ["integer", "null"]},
+        "end_observation_sequence": {"minimum": 0, "type": ["integer", "null"]},
+        "paired_start": {"type": "boolean"},
+        "paired_end": {"type": "boolean"},
+        "strict_timing": {"$ref": "#/$defs/strictTimingCoverage"},
+        "complete": {"type": "boolean"},
+        "successful_samples": {"minimum": 0, "type": ["integer", "null"]},
+        "target_id": {"minLength": 1, "type": "string"}
+      },
+      "required": ["target_id", "sample_interval_seconds", "expected_samples", "successful_samples", "failed_samples", "missing_samples", "counter_resets", "sampler_restarts", "gap_samples", "coverage_ratio", "required_coverage_ratio", "boundary_tolerance_seconds", "start_covered", "end_covered", "start_observation_sequence", "end_observation_sequence", "paired_start", "paired_end", "complete"],
+      "type": "object"
+    },
+    "strictTimingPhase": {
+      "additionalProperties": false,
+      "properties": {
+        "end": {"minimum": 0, "type": ["integer", "null"]},
+        "phase": {"enum": ["wake_lateness", "collection", "handoff"]},
+        "resets": {"minimum": 0, "type": ["integer", "null"]},
+        "start": {"minimum": 0, "type": ["integer", "null"]},
+        "violations": {"minimum": 0, "type": ["integer", "null"]}
+      },
+      "required": ["phase", "start", "end", "violations", "resets"],
+      "type": "object"
+    },
+    "strictTimingCoverage": {
+      "additionalProperties": false,
+      "properties": {
+        "complete": {"type": "boolean"},
+        "limit_seconds": {"const": 0.25},
+        "phases": {
+          "allOf": [
+            {"contains": {"properties": {"phase": {"const": "wake_lateness"}}, "required": ["phase"]}, "maxContains": 1, "minContains": 1},
+            {"contains": {"properties": {"phase": {"const": "collection"}}, "required": ["phase"]}, "maxContains": 1, "minContains": 1},
+            {"contains": {"properties": {"phase": {"const": "handoff"}}, "required": ["phase"]}, "maxContains": 1, "minContains": 1}
+          ],
+          "items": {"$ref": "#/$defs/strictTimingPhase"},
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": ["limit_seconds", "phases", "complete"],
+      "type": "object"
+    },
+    "completeStrictTimingCoverage": {
+      "allOf": [
+        {"$ref": "#/$defs/strictTimingCoverage"},
+        {
+          "properties": {
+            "complete": {"const": true},
+            "phases": {
+              "items": {
+                "allOf": [
+                  {"$ref": "#/$defs/strictTimingPhase"},
+                  {
+                    "properties": {
+                      "end": {"minimum": 0, "type": "integer"},
+                      "resets": {"const": 0},
+                      "start": {"minimum": 0, "type": "integer"},
+                      "violations": {"const": 0}
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "retryEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "events": {"minimum": 0, "type": "integer"},
+        "outcome": {"enum": ["retry", "recovered", "exhausted", "failed"]},
+        "reason": {"enum": ["connection_reset", "network_changed", "socket_not_connected"]}
+      },
+      "required": ["outcome", "events"],
+      "type": "object"
+    },
+    "retryCoverage": {
+      "additionalProperties": false,
+      "properties": {
+        "complete": {"type": "boolean"},
+        "counter_resets": {"minimum": 0, "type": ["integer", "null"]},
+        "events": {"items": {"$ref": "#/$defs/retryEvent"}, "type": "array"},
+        "execution_class": {"const": "browser"},
+        "family": {"enum": ["navigation-network", "content", "target-closed"]},
+        "observed_children": {"minimum": 0, "type": "integer"},
+        "required_children": {"minimum": 1, "type": "integer"},
+        "retry_events": {"minimum": 0, "type": ["integer", "null"]},
+        "stage": {"enum": ["browser-navigation", "browser-content", "detail"]},
+        "target_id": {"minLength": 1, "type": "string"}
+      },
+      "required": ["target_id", "family", "stage", "execution_class", "required_children", "observed_children", "counter_resets", "retry_events", "events", "complete"],
+      "type": "object"
+    },
+    "completeRetryCoverage": {
+      "allOf": [
+        {"$ref": "#/$defs/retryCoverage"},
+        {
+          "properties": {
+            "complete": {"const": true},
+            "counter_resets": {"const": 0},
+            "retry_events": {"minimum": 0, "type": "integer"}
+          }
+        }
+      ]
+    }
+  }
+}

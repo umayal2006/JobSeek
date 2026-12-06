@@ -1,0 +1,2351 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main, murmur-demo]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Optional PR number for path-aware bot retry"
+        required: false
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  dependency-review:
+    name: Dependency Review
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        with:
+          fail-on-severity: moderate
+          deny-licenses: AGPL-1.0, AGPL-3.0, GPL-2.0, GPL-3.0, LGPL-2.0, LGPL-2.1, LGPL-3.0
+          # sharp already distributes libvips through these platform packages.
+          # Keep the global LGPL deny-list and scope the established exception
+          # to the binaries required for the patched sharp release.
+          allow-dependencies-licenses: >-
+            pkg:npm/@img/sharp-libvips-darwin-arm64,
+            pkg:npm/@img/sharp-libvips-darwin-x64,
+            pkg:npm/@img/sharp-libvips-linux-arm,
+            pkg:npm/@img/sharp-libvips-linux-arm64,
+            pkg:npm/@img/sharp-libvips-linux-ppc64,
+            pkg:npm/@img/sharp-libvips-linux-riscv64,
+            pkg:npm/@img/sharp-libvips-linux-s390x,
+            pkg:npm/@img/sharp-libvips-linux-x64,
+            pkg:npm/@img/sharp-libvips-linuxmusl-arm64,
+            pkg:npm/@img/sharp-libvips-linuxmusl-x64
+
+  workflow-security:
+    name: Workflow Security
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.10"
+
+      - name: Test observability rollback retention
+        run: |
+          python3 -m py_compile \
+            deploy/observability/prune_rollbacks.py \
+            deploy/observability/test_prune_rollbacks.py
+          python3 deploy/observability/test_prune_rollbacks.py
+
+      - name: Test repository scripts
+        run: >
+          node --test
+          scripts/ci-workflow.test.mjs
+          scripts/dependabot-health.test.mjs
+          scripts/crawler-version.test.mjs
+          scripts/crawler-runtime-contract.test.mjs
+          scripts/crawler-host-hygiene.test.mjs
+          scripts/docs-index.test.mjs
+          scripts/seo-content-dates.test.mjs
+          scripts/dealroom-company-requests.test.mjs
+          scripts/vercel-web-deploy-paths.test.mjs
+          scripts/vercel-server-action-key.test.mjs
+          scripts/vercel-smoke-response.test.mjs
+          scripts/company-reference-ci.test.mjs
+          scripts/collect-company-selection-telemetry.test.mjs
+          scripts/vercel-company-cache.test.mjs
+          scripts/vercel-production-sha.test.mjs
+          scripts/vercel-promotion-identity.test.mjs
+          scripts/narrowed-secret-transfer.test.mjs
+
+      - name: Test bounded Doppler secret migration
+        run: python3 scripts/test-migrate-secrets-to-doppler.py
+
+      - name: Test native crawler ingress metrics contract
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_native_ingress_metrics.py'
+          python3 -m unittest discover -s scripts -p 'test_ingress_stage_order.py'
+          python3 -m unittest discover -s scripts -p 'test_postgresql_restore_headroom.py'
+
+      - name: Check dates on changed blog content
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --depth=1 origin "$BASE_SHA"
+          node .github/scripts/check-seo-content-dates.mjs "$BASE_SHA"
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: "1.25"
+          cache: false
+
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          prune-cache: true
+          cache-dependency-glob: "apps/crawler/uv.lock"
+
+      # Always runs: skills, AGENTS and runtime Markdown are executable inputs.
+      - name: Validate agent contracts and regressions
+        working-directory: apps/crawler
+        run: |
+          uv run --frozen python ../../scripts/check-agent-contracts.py
+          uv run --frozen pytest -q tests/test_agent_contracts.py tests/test_workspace_state.py tests/test_ws_commands.py tests/test_ws_ats_seed.py tests/test_deploy_script.py::test_operator_guidance_preserves_generation_and_credential_boundaries tests/workspace/lib/test_select.py tests/test_labeller_render.py tests/test_codex_runner.py tests/test_codex_runner_deploy_config.py
+
+      - name: Verify privileged Codex filesystem boundary
+        run: sudo python3 scripts/test-codex-privilege-boundary.py
+
+      - name: Verify managed Hetzner ingress boundaries
+        working-directory: apps/crawler
+        run: uv run --frozen pytest -q tests/test_ingress_baseline.py
+
+      - name: Verify Justup monitoring receipt rules
+        run: uv run --project apps/crawler --frozen python -m pytest -q scripts/test_justup_monitoring_receipt.py
+
+      - name: Verify bounded observation dispatch and timer activation
+        run: |
+          python3 scripts/test-company-selection-observation-dispatch.py
+          systemd-analyze verify deploy/systemd/jobseek-codex-company-selection-observation.service deploy/systemd/jobseek-codex-company-selection-observation.timer
+
+      - name: actionlint
+        # GitHub added vulnerability-alerts in 2026; actionlint support is pending upstream.
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -ignore 'SC(2002|2086|2129)|unknown permission scope "vulnerability-alerts"'
+
+      - name: zizmor
+        run: uvx --from zizmor==1.26.1 zizmor --persona regular --min-severity medium --min-confidence high .github/workflows
+
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.manual-default.outputs.code || steps.manual-pr.outputs.code || steps.filter-combined.outputs.code }}
+      crawler_code: ${{ steps.manual-default.outputs.crawler_code || steps.manual-pr.outputs.crawler_code || steps.filter-combined.outputs.crawler_code }}
+      feed_reader: ${{ steps.manual-default.outputs.feed_reader || steps.manual-pr.outputs.feed_reader || steps.filter.outputs.feed_reader }}
+      boards_csv: ${{ steps.manual-default.outputs.boards_csv || steps.manual-pr.outputs.boards_csv || steps.filter.outputs.boards_csv }}
+      company_reference: ${{ steps.manual-default.outputs.company_reference || steps.manual-pr.outputs.company_reference || steps.filter.outputs.company_reference }}
+      is_pr: ${{ steps.manual-default.outputs.is_pr || steps.manual-pr.outputs.is_pr || steps.pull-request.outputs.is_pr }}
+      base_ref: ${{ steps.manual-default.outputs.base_ref || steps.manual-pr.outputs.base_ref || steps.pull-request.outputs.base_ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Manual dispatch defaults
+        id: manual-default
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.pr == ''
+        run: |
+          {
+            echo "company_reference=true"
+            echo "code=true"
+            echo "crawler_code=false"
+            echo "feed_reader=false"
+            echo "boards_csv=false"
+            echo "is_pr=false"
+            echo "base_ref="
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Classify manually dispatched PR paths
+        id: manual-pr
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.pr != ''
+        run: .github/scripts/classify-pr-paths.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.inputs.pr }}
+
+      - name: Record pull request context
+        id: pull-request
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          {
+            echo "is_pr=true"
+            echo "base_ref=$BASE_REF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Detect changed paths
+        id: filter
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '**'
+              - '!**/*.md'
+              - '!docs/**'
+              - '!.github/dependabot.yml'
+              - '!.github/dependabot.yaml'
+              - '!.github/ISSUE_TEMPLATE/**'
+              - '!.github/DISCUSSION_TEMPLATE/**'
+              - '!apps/crawler/data/**'
+              - '!apps/crawler/traces/**'
+              - '!apps/crawler/tests/lightpanda/fixtures/census.json'
+              - '!apps/crawler/VERSION'
+            crawler_code:
+              - 'apps/crawler/**'
+              - '!**/*.md'
+              - '!apps/crawler/data/**'
+              - '!apps/crawler/traces/**'
+              - '!apps/crawler/tests/lightpanda/fixtures/census.json'
+              - '!apps/crawler/VERSION'
+            crawler_runtime_boundary:
+              - '{apps/crawler/data/{industries,occupations,seniority,technologies}.csv,scripts/{derive-crawler-runtime-contract.mjs,verify-crawler-release-bridge.py}}'
+            feed_reader:
+              - '{apps/crawler/src/justup_feed/**,apps/crawler/src/export_cursor_fence.py,apps/crawler/tests/test_justup_feed*.py,apps/crawler/tests/test_export_cursor_fence.py,apps/crawler/tests/test_ingress_baseline.py,deploy/networking/{justup-feed-readonly-role.py,harden-postgresql.sh,run-remote.sh},scripts/jobseek-ingress-conformance.py,.github/workflows/{ci.yml,deploy-hetzner-ingress.yml}}'
+            company_reference:
+              - '{apps/web/**,apps/crawler/src/**,apps/crawler/go/typesense-exporter/**,apps/crawler/data/companies.csv,.github/**,scripts/company-reference*.mjs,scripts/jobseek-data-backup.py,deploy/backups/**,apps/crawler/tests/test_web_postgresql*.py,apps/crawler/tests/test_company_reference_rehearsal.py,apps/crawler/tests/test_data_backup.py,packages/mcp-server/**,package.json,pnpm-lock.yaml,pnpm-workspace.yaml,patches/**}'
+            boards_csv:
+              - 'apps/crawler/data/boards.csv'
+
+      - name: Combine crawler runtime-boundary classification
+        id: filter-combined
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          CODE: ${{ steps.filter.outputs.code }}
+          CRAWLER_CODE: ${{ steps.filter.outputs.crawler_code }}
+          CRAWLER_RUNTIME_BOUNDARY: ${{ steps.filter.outputs.crawler_runtime_boundary }}
+        run: |
+          set -euo pipefail
+          if [[ "$CODE" == true || "$CRAWLER_RUNTIME_BOUNDARY" == true ]]; then
+            echo 'code=true' >>"$GITHUB_OUTPUT"
+          else
+            echo 'code=false' >>"$GITHUB_OUTPUT"
+          fi
+          if [[ "$CRAWLER_CODE" == true || "$CRAWLER_RUNTIME_BOUNDARY" == true ]]; then
+            echo 'crawler_code=true' >>"$GITHUB_OUTPUT"
+          else
+            echo 'crawler_code=false' >>"$GITHUB_OUTPUT"
+          fi
+
+  test-feed-reader-pg16:
+    name: Test Feed Reader on PostgreSQL 16
+    needs: changes
+    if: needs.changes.outputs.feed_reader == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          prune-cache: true
+          cache-dependency-glob: "apps/crawler/uv.lock"
+      - name: Install matching PostgreSQL major version
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends postgresql-16
+          test -x /usr/lib/postgresql/16/bin/initdb
+      - name: Test reader grants, cutoff and ingress with PostgreSQL 16
+        working-directory: apps/crawler
+        env:
+          JOBSEEK_TEST_PG_BIN: /usr/lib/postgresql/16/bin
+        run: >-
+          uv run --frozen pytest -q
+          tests/test_justup_feed_role.py
+          tests/test_justup_feed_role_postgres.py
+          tests/test_ingress_baseline.py
+          tests/test_export_cursor_fence.py
+          tests/test_justup_feed.py
+
+  test-go-b0-supervisor:
+    name: Test Go Lightpanda B0 Supervisor
+    needs: changes
+    if: needs.changes.outputs.crawler_code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/crawler/go/lightpanda-b0-supervisor
+    services:
+      redis:
+        image: docker.io/library/redis:8-alpine@sha256:978f0e01593e65eed801f2402944efcd936d43b5027e4908a7897baf88ed6241
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: apps/crawler/go/lightpanda-b0-supervisor/go.mod
+          cache-dependency-path: apps/crawler/go/lightpanda-b0-supervisor/go.sum
+
+      - name: Test, race, vet, module metadata, and formatting
+        run: |
+          go test ./...
+          go test -race ./...
+          go vet ./...
+          go mod tidy -diff
+          test -z "$(gofmt -l .)"
+
+      - name: Test installed producer UDS against real Redis and Lua
+        run: |
+          set -euo pipefail
+          # RUNNER_TEMP is private to the runner user; the installed producer
+          # test drops to UID 10001 and needs a traversable parent directory.
+          producer_binary="/tmp/lightpanda-b0-supervisor-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          integration_binary="/tmp/lightpanda-b0-integration-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.test"
+          lua_fixture="/tmp/lightpanda-b0-lifecycle-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.lua"
+          go build -o "$producer_binary" .
+          chmod 0755 "$producer_binary"
+          go test -c -tags=integration -o "$integration_binary" .
+          chmod 0755 "$integration_binary"
+          install -m 0644 ../../src/lua/lightpanda_b0_queue.lua "$lua_fixture"
+          sudo install -d -m 0700 -o 10001 -g 10001 /run/jobseek-lightpanda-producer
+          trap 'sudo rmdir /run/jobseek-lightpanda-producer; rm -f "$producer_binary" "$lua_fixture"' EXIT
+          sudo env \
+            LIGHTPANDA_B0_INTEGRATION_BINARY="$producer_binary" \
+            LIGHTPANDA_B0_INTEGRATION_REDIS_URL=redis://localhost:6379/15 \
+            LIGHTPANDA_B0_INTEGRATION_LUA_PATH="$lua_fixture" \
+            LIGHTPANDA_B0_INTEGRATION_PRODUCER_UID=10001 \
+            "$integration_binary" \
+            -test.run '^(TestInstalledProducerOwnsRealRedisLifecycleAndFailsReadinessOnFence|TestRealRedisFullAuditAndCapacityBounds)$' \
+            -test.count=1
+
+      - name: Prove activated Redis authority survives a hard restart
+        run: |
+          set -euo pipefail
+          integration_binary="/tmp/lightpanda-b0-integration-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.test"
+          redis_container=jobseek-b0-persistence-ci
+          redis_volume=jobseek-b0-persistence-ci
+          cleanup() {
+            docker rm --force "$redis_container" >/dev/null 2>&1 || true
+            docker volume rm "$redis_volume" >/dev/null 2>&1 || true
+          }
+          wait_for_redis() {
+            for attempt in $(seq 1 30); do
+              if docker exec "$redis_container" redis-cli ping | grep -qx PONG; then
+                return 0
+              fi
+              ((attempt < 30)) || return 1
+              sleep 1
+            done
+          }
+          trap 'cleanup; rm -f "$integration_binary"' EXIT
+          cleanup
+          docker volume create "$redis_volume" >/dev/null
+          docker run --detach --name "$redis_container" \
+            --publish 127.0.0.1:6380:6379 \
+            --mount "type=volume,source=$redis_volume,target=/data" \
+            docker.io/library/redis:8-alpine@sha256:978f0e01593e65eed801f2402944efcd936d43b5027e4908a7897baf88ed6241 \
+            redis-server --save "" >/dev/null
+          wait_for_redis
+          LIGHTPANDA_B0_INTEGRATION_REDIS_URL=redis://127.0.0.1:6380/15 \
+            "$integration_binary" -test.run '^TestRealRedisPersistenceSeed$' -test.count=1
+          docker kill --signal KILL "$redis_container" >/dev/null
+          docker rm "$redis_container" >/dev/null
+          docker run --detach --name "$redis_container" \
+            --publish 127.0.0.1:6380:6379 \
+            --mount "type=volume,source=$redis_volume,target=/data" \
+            docker.io/library/redis:8-alpine@sha256:978f0e01593e65eed801f2402944efcd936d43b5027e4908a7897baf88ed6241 \
+            redis-server --save "" >/dev/null
+          wait_for_redis
+          LIGHTPANDA_B0_INTEGRATION_REDIS_URL=redis://127.0.0.1:6380/15 \
+            "$integration_binary" -test.run '^TestRealRedisPersistenceVerify$' -test.count=1
+
+  test-go-b0-executor:
+    name: Test Go Lightpanda B0 Executor
+    needs: changes
+    if: needs.changes.outputs.crawler_code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: docker.io/library/postgres:17-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+        ports:
+          - 5432:5432
+        env:
+          POSTGRES_USER: crawler
+          POSTGRES_PASSWORD: crawler
+          POSTGRES_DB: jobseek_b0_executor_test
+        options: >-
+          --health-cmd "pg_isready -U crawler -d jobseek_b0_executor_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      redis:
+        image: docker.io/library/redis:8-alpine@sha256:978f0e01593e65eed801f2402944efcd936d43b5027e4908a7897baf88ed6241
+        ports:
+          - 6384:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      JOBSEEK_B0_EXECUTOR_TEST_REDIS_URL: redis://127.0.0.1:6384/15
+      LOCAL_DATABASE_URL: postgresql://crawler:crawler@127.0.0.1:5432/jobseek_b0_executor_test
+      JOBSEEK_B0_EXECUTOR_TEST_DATABASE_URL: postgresql://crawler:crawler@127.0.0.1:5432/jobseek_b0_executor_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          prune-cache: true
+          cache-dependency-glob: "apps/crawler/uv.lock"
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: apps/crawler/go/lightpanda-b0-executor/go.mod
+          cache-dependency-path: apps/crawler/go/lightpanda-b0-executor/go.sum
+
+      - name: Migrate isolated PostgreSQL 17 executor fixture
+        working-directory: apps/crawler
+        run: |
+          uv sync --frozen --group dev
+          uv run --frozen alembic -c src/migrations/alembic.ini upgrade head
+
+      - name: Test native transactions, conversations, Linux peers and health
+        working-directory: apps/crawler/go/lightpanda-b0-executor
+        run: |
+          go test -race ./...
+          go -C ../publisher-policy test -race ./...
+          go vet ./...
+          go mod tidy -diff
+          test -z "$(gofmt -l .)"
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o "$RUNNER_TEMP/go-lightpanda-b0-executor-arm64" ./cmd/live
+
+      - name: Verify real Redis expiry, stale settlement and conservation
+        working-directory: apps/crawler/go/lightpanda-b0-executor
+        run: go test -race -tags integration -run '^TestPrivateRedisAuthorityExpiryAndConservation$' -count=1 .
+
+      - name: Verify installed native executor UID, capacity and recovery
+        working-directory: apps/crawler/go/lightpanda-b0-executor
+        run: |
+          set -euo pipefail
+          executor_binary="/tmp/jobseek-native-b0-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          integration_binary="/tmp/jobseek-native-b0-integration-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.test"
+          test ! -e /app/data
+          test ! -e /run/jobseek-lightpanda-executor
+          go build -trimpath -o "$executor_binary" ./cmd/live
+          go test -c -tags integration -o "$integration_binary" .
+          chmod 0755 "$executor_binary" "$integration_binary"
+          sudo install -d -m 0755 /app/data
+          sudo install -m 0444 ../../data/occupations.csv ../../data/technologies.csv /app/data/
+          sudo install -d -m 0700 -o 10001 -g 10001 /run/jobseek-lightpanda-executor
+          cleanup() {
+            sudo rm -f /run/jobseek-lightpanda-executor/executor.sock
+            sudo rmdir /run/jobseek-lightpanda-executor
+            sudo rm -f /app/data/occupations.csv /app/data/technologies.csv
+            sudo rmdir /app/data
+            rm -f "$executor_binary" "$integration_binary"
+          }
+          trap cleanup EXIT
+          sudo env \
+            JOBSEEK_B0_EXECUTOR_INTEGRATION_BINARY="$executor_binary" \
+            JOBSEEK_B0_EXECUTOR_TEST_DATABASE_URL="$JOBSEEK_B0_EXECUTOR_TEST_DATABASE_URL" \
+            JOBSEEK_B0_EXECUTOR_TEST_REDIS_URL="$JOBSEEK_B0_EXECUTOR_TEST_REDIS_URL" \
+            "$integration_binary" \
+            -test.run '^TestInstalledNativeExecutorStartupBudgetHealthAndRecovery$' \
+            -test.count=1
+
+  test-go-ordinary:
+    name: Native ordinary execution (${{ matrix.lane }})
+    needs: changes
+    if: needs.changes.outputs.crawler_code == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lane: queue
+            modules: api-sniffer-monitor oracle-hcm ordinary-queue typesense-exporter
+            test_timeout: 40m
+          - lane: worker
+            modules: pdf-text ordinary-worker
+            test_timeout: 30m
+    services:
+      postgres:
+        image: docker.io/library/postgres:17-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+        ports: [5432:5432]
+        env:
+          POSTGRES_USER: crawler
+          POSTGRES_PASSWORD: crawler
+          POSTGRES_DB: jobseek_ordinary_worker_test
+        options: >-
+          --health-cmd "pg_isready -U crawler -d jobseek_ordinary_worker_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      NATIVE_GO_MODULES: ${{ matrix.modules }}
+      NATIVE_GO_TEST_TIMEOUT: ${{ matrix.test_timeout }}
+      LOCAL_DATABASE_URL: postgresql://crawler:crawler@127.0.0.1:5432/jobseek_ordinary_worker_test
+      JOBSEEK_ORDINARY_QUEUE_TEST_DATABASE_URL: postgresql://crawler:crawler@127.0.0.1:5432/jobseek_ordinary_worker_test
+      JOBSEEK_ORDINARY_QUEUE_REQUIRE_POSTGRES: "1"
+      JOBSEEK_ORDINARY_QUEUE_REQUIRE_REDIS: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: apps/crawler/go/ordinary-worker/go.mod
+          cache-dependency-path: apps/crawler/go/ordinary-worker/go.sum
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          prune-cache: true
+          cache-dependency-glob: "apps/crawler/uv.lock"
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+      - name: Prepare actual PostgreSQL schema and private Redis fixtures
+        working-directory: apps/crawler
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends redis-server antiword poppler-utils tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu
+          uv sync --frozen --group dev
+          uv run --frozen alembic -c src/migrations/alembic.ini upgrade head
+          uv run --frozen python go/typesense-exporter/testdata/generate_local_migrations.py
+          git diff --exit-code -- go/typesense-exporter/local-migrations
+      - name: Verify first ownership, queues and executable processing
+        run: |
+          set -euo pipefail
+          if [[ "${{ matrix.lane }}" == worker ]]; then
+            (cd apps/crawler/go/pdf-text && go build -trimpath -o "$RUNNER_TEMP/go-pdf-text" ./cmd/pdf-text)
+            export PATH="$RUNNER_TEMP:$PATH"
+          fi
+          for module in $NATIVE_GO_MODULES; do
+            (cd "apps/crawler/go/$module" && go test -race -timeout "$NATIVE_GO_TEST_TIMEOUT" ./... && go vet ./... && go mod tidy -diff && test -z "$(gofmt -l .)")
+          done
+      - name: Verify retained ownership and supported cutover contracts
+        if: matrix.lane == 'worker'
+        working-directory: apps/crawler
+        run: uv run --frozen pytest -q tests/test_ordinary_ownership.py tests/test_ordinary_go_cutover.py
+
+  test-go-r2-drain:
+    name: Test Go R2 drain
+    needs: changes
+    if: needs.changes.outputs.crawler_code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/crawler/go/r2-drain
+    services:
+      postgres:
+        image: docker.io/library/postgres:17-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+        env:
+          POSTGRES_USER: crawler
+          POSTGRES_PASSWORD: crawler
+          POSTGRES_DB: crawler
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U crawler -d crawler"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: apps/crawler/go/r2-drain/go.mod
+          cache-dependency-path: apps/crawler/go/r2-drain/go.sum
+      - name: Test real PostgreSQL transitions and R2 request contract
+        env:
+          TEST_DATABASE_URL: postgres://crawler:crawler@127.0.0.1:5432/crawler?sslmode=disable
+        run: |
+          go test -race ./...
+          go vet ./...
+          go mod tidy -diff
+          test -z "$(gofmt -l .)"
+
+  test-go-dom-extractor:
+    name: Test Go DOM extractor
+    needs: changes
+    if: needs.changes.outputs.crawler_code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/crawler/go/dom-detail
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: apps/crawler/go/dom-detail/go.mod
+          cache-dependency-path: apps/crawler/go/dom-detail/go.sum
+      - name: Verify canonical outputs and native safety
+        run: |
+          go test -race ./...
+          go vet ./...
+          go mod tidy -diff
+          test -z "$(gofmt -l .)"
+
+  test-go-typesense-exporter:
+    name: Test Go Typesense exporter
+    needs: changes
+    if: needs.changes.outputs.crawler_code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: docker.io/library/postgres:17-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+        env:
+          POSTGRES_USER: crawler
+          POSTGRES_PASSWORD: crawler
+          POSTGRES_DB: crawler
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      GO_TYPESENSE_TEST_DATABASE_URL: postgresql://crawler:crawler@localhost:5432/crawler?sslmode=disable
+    defaults:
+      run:
+        working-directory: apps/crawler/go/typesense-exporter
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: apps/crawler/go/typesense-exporter/go.mod
+          cache-dependency-path: apps/crawler/go/typesense-exporter/go.sum
+      - name: Install Redis for read-only lifecycle integration
+        run: sudo apt-get update -qq && sudo apt-get install -y redis-server
+      - name: Test projection, cursor, and import acknowledgements
+        run: |
+          go test -race ./...
+          go vet ./...
+          go mod tidy -diff
+          test -z "$(gofmt -l .)"
+
+  crawler-image:
+    name: Build Crawler Browser Image
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.is_pr == 'true' && needs.changes.outputs.crawler_code == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: docker.io/library/postgres:17-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+        env:
+          POSTGRES_USER: crawler
+          POSTGRES_PASSWORD: crawler
+          POSTGRES_DB: crawler
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U crawler -d crawler"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      redis:
+        image: docker.io/library/redis:8-alpine@sha256:978f0e01593e65eed801f2402944efcd936d43b5027e4908a7897baf88ed6241
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify exact PR merge provenance
+        id: merge-provenance
+        env:
+          TESTED_BUILD_SHA: ${{ github.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          read -r commit parent_one parent_two extra <<<"$(git rev-list --parents -n 1 HEAD)"
+          test "$commit" = "$TESTED_BUILD_SHA"
+          git merge-base --is-ancestor "$BASE_SHA" "$parent_one"
+          git merge-base --is-ancestor "$parent_one" origin/main
+          test "$parent_two" = "$PR_HEAD_SHA"
+          test -z "${extra:-}"
+          test "$(git rev-parse HEAD)" = "$TESTED_BUILD_SHA"
+          test "$(git rev-parse HEAD^1)" = "$parent_one"
+          test "$(git rev-parse HEAD^2)" = "$PR_HEAD_SHA"
+          echo "base_sha=$parent_one" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+
+      - name: Guard exact offline image build context
+        env:
+          TESTED_BUILD_SHA: ${{ github.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain=v1 --untracked-files=all)"
+          read -r commit parent_one parent_two extra <<<"$(git rev-list --parents -n 1 HEAD)"
+          test "$commit" = "$TESTED_BUILD_SHA"
+          git merge-base --is-ancestor "$BASE_SHA" "$parent_one"
+          git merge-base --is-ancestor "$parent_one" origin/main
+          test "$parent_two" = "$PR_HEAD_SHA"
+          test -z "${extra:-}"
+          test "$(git rev-parse HEAD)" = "$TESTED_BUILD_SHA"
+          test "$(git rev-parse HEAD^1)" = "$parent_one"
+          test "$(git rev-parse HEAD^2)" = "$PR_HEAD_SHA"
+
+      - name: Build offline crawler tools image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: apps/crawler
+          target: tools
+          build-args: CRAWLER_SOURCE_REVISION=${{ github.sha }}
+          platforms: linux/amd64
+          tags: jobseek-crawler-slim-ci:pr
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            com.colophon-group.jobseek.pr-head=${{ github.event.pull_request.head.sha }}
+            com.colophon-group.jobseek.base=${{ steps.merge-provenance.outputs.base_sha }}
+          load: true
+          push: false
+          cache-from: type=gha,scope=crawler-slim
+          cache-to: type=gha,mode=max,scope=crawler-slim,ignore-error=true
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: apps/crawler/go/ordinary-worker/go.mod
+          cache-dependency-path: apps/crawler/go/ordinary-worker/go.sum
+
+      - name: Prove installed native ordinary executable against PostgreSQL and Redis
+        env:
+          LOCAL_DATABASE_URL: postgresql://crawler:crawler@127.0.0.1:5432/image_ordinary_worker_test
+          JOBSEEK_ORDINARY_QUEUE_TEST_DATABASE_URL: postgresql://crawler:crawler@127.0.0.1:5432/image_ordinary_worker_test
+          JOBSEEK_ORDINARY_QUEUE_REQUIRE_POSTGRES: "1"
+          JOBSEEK_ORDINARY_QUEUE_REQUIRE_REDIS: "1"
+          JOBSEEK_ORDINARY_IMAGE_BINARY: ${{ runner.temp }}/go-ordinary-worker
+          JOBSEEK_ORDINARY_IMAGE_SOURCE_REVISION: ${{ github.sha }}
+          JOBSEEK_ORDINARY_IMAGE_DATA_DIRECTORY: ${{ runner.temp }}/ordinary-image-data
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends redis-server
+          docker exec "$POSTGRES_CONTAINER" psql -U crawler -d crawler \
+            -v ON_ERROR_STOP=1 -c 'CREATE DATABASE image_ordinary_worker_test'
+          docker run --rm --network host -e LOCAL_DATABASE_URL \
+            jobseek-crawler-slim-ci:pr uv run --no-sync alembic -c src/migrations/alembic.ini upgrade head
+          container="$(docker create jobseek-crawler-slim-ci:pr)"
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          docker cp "$container:/usr/local/bin/go-ordinary-worker" "$JOBSEEK_ORDINARY_IMAGE_BINARY"
+          docker cp "$container:/app/data" "$JOBSEEK_ORDINARY_IMAGE_DATA_DIRECTORY"
+          JOBSEEK_ORDINARY_HOST_IMAGE_ID="$(docker image inspect -f '{{.Id}}' jobseek-crawler-slim-ci:pr)"
+          export JOBSEEK_ORDINARY_HOST_IMAGE_ID
+          cd apps/crawler/go/ordinary-worker
+          go test -race -count=1 -run 'TestRealNativeExecutable|TestRealFirstOwnershipExecutable' ./...
+          go test -race -count=1 -run '^TestRealFirstOwnershipHostContainersCutoverAndRecovery$' ./...
+
+      - name: Prove previous native maintenance container networking
+        env:
+          JOBSEEK_TRUSTED_MAINTENANCE_CONTAINER_TEST: "1"
+          JOBSEEK_MAINTENANCE_TEST_IMAGE: jobseek-crawler-slim-ci:pr
+        run: python3 apps/crawler/scripts/verify-native-maintenance-container.py
+
+      - name: Prove fresh producer volume initialization and client connectivity
+        env:
+          COMPOSE_PROJECT_NAME: jobseek-b0-volume-ci
+          CRAWLER_IMAGE_REF: jobseek-crawler-slim-ci:pr
+          BROWSER_IMAGE_REF: jobseek-crawler-slim-ci:pr
+          LIGHTPANDA_B0_PRODUCER_COHORT: c1
+          LIGHTPANDA_B0_ROUTING_EPOCH: "2"
+          LIGHTPANDA_B0_CREDENTIAL_DIR: /tmp/jobseek-unused-credentials
+          LOCAL_DATABASE_URL: postgresql://crawler:crawler@127.0.0.1:5432/crawler
+          R2_ACCESS_KEY_ID: fixture
+          R2_SECRET_ACCESS_KEY: fixture
+          R2_ENDPOINT_URL: https://fixture.invalid
+          R2_DOMAIN_URL: https://fixture.invalid
+          R2_BUCKET: fixture
+          TYPESENSE_HOST: fixture.invalid
+          TYPESENSE_PORT: "8108"
+          TYPESENSE_PROTOCOL: https
+          TYPESENSE_OPERATIONS_KEY: fixture
+          GRAFANA_PROM_URL: https://fixture.invalid
+          GRAFANA_PROM_USERNAME: fixture
+          GRAFANA_PROM_PASSWORD: fixture
+          GRAFANA_LOKI_URL: https://fixture.invalid
+          GRAFANA_LOKI_USERNAME: fixture
+          GRAFANA_LOKI_PASSWORD: fixture
+        run: |
+          set -euo pipefail
+          compose=(
+            docker compose --project-directory apps/crawler
+            -f apps/crawler/tests/fixtures/docker-compose.legacy-b0.yml
+            -f apps/crawler/lightpanda-b0-enabled.override.yml
+          )
+          cleanup() {
+            "${compose[@]}" down --remove-orphans --volumes >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          cleanup
+          docker run --rm --network host \
+            -e LOCAL_DATABASE_URL -e CRAWLER_DB_ROLE=lightpanda-b0-ci-migration \
+            jobseek-crawler-slim-ci:pr \
+            uv run --no-sync alembic -c src/migrations/alembic.ini upgrade head
+          # Reference tables are imported separately in production. This
+          # disposable service DB needs their native startup columns/data too.
+          docker exec -i "${{ job.services.postgres.id }}" \
+            psql -U crawler -d crawler -v ON_ERROR_STOP=1 \
+            < apps/crawler/go/lightpanda-b0-executor/testdata/startup-fixture.sql
+          epoch_json="$(docker run --rm --network host \
+            -e LOCAL_DATABASE_URL -e CRAWLER_DB_ROLE=lightpanda-b0-ci-allocator \
+            jobseek-crawler-slim-ci:pr \
+            uv run --no-sync lightpanda-b0-activation reserve-epoch)"
+          python3 -c \
+            'import json,sys; assert json.loads(sys.argv[1]) == {"routing_epoch": 2}' \
+            "$epoch_json"
+          "${compose[@]}" config -q
+          test -z "$(docker volume ls -q --filter name='^jobseek-lightpanda-b0-producer-socket$')"
+          test -z "$(docker volume ls -q --filter name='^jobseek-lightpanda-b0-executor-socket$')"
+          timeout --foreground --signal=TERM --kill-after=5s 30s \
+            "${compose[@]}" run --rm --no-deps lightpanda-producer-socket-init
+          timeout --foreground --signal=TERM --kill-after=5s 30s \
+            "${compose[@]}" run --rm --no-deps lightpanda-executor-socket-init
+          timeout --foreground --signal=TERM --kill-after=5s 30s \
+            "${compose[@]}" run --rm --no-deps lightpanda-executor-socket-init
+          docker run --rm --network none --read-only --cap-drop ALL --cap-add CHOWN \
+            --mount \
+              type=volume,source=jobseek-lightpanda-b0-executor-socket,target=/run/jobseek-lightpanda-executor \
+            --entrypoint /bin/sh jobseek-crawler-slim-ci:pr \
+            -eu -c 'chown 0:0 /run/jobseek-lightpanda-executor; test "$(stat -c "%u:%g:%a" /run/jobseek-lightpanda-executor)" = 0:0:700'
+          timeout --foreground --signal=TERM --kill-after=5s 30s \
+            "${compose[@]}" run --rm --no-deps lightpanda-executor-socket-init
+          docker run --rm --network none --read-only --cap-drop ALL --cap-add CHOWN \
+            --mount \
+              type=volume,source=jobseek-lightpanda-b0-executor-socket,target=/run/jobseek-lightpanda-executor \
+            --entrypoint /bin/sh jobseek-crawler-slim-ci:pr \
+            -eu -c 'chown 0:0 /run/jobseek-lightpanda-executor; touch /run/jobseek-lightpanda-executor/unsafe'
+          if timeout --foreground --signal=TERM --kill-after=5s 30s \
+            "${compose[@]}" run --rm --no-deps lightpanda-executor-socket-init; then
+            echo "nonempty root:root/0700 executor volume was accepted" >&2
+            exit 1
+          fi
+          docker run --rm --network none --read-only --cap-drop ALL --cap-add CHOWN \
+            --mount \
+              type=volume,source=jobseek-lightpanda-b0-executor-socket,target=/run/jobseek-lightpanda-executor \
+            --entrypoint /bin/sh jobseek-crawler-slim-ci:pr \
+            -eu -c 'chmod 0755 /run/jobseek-lightpanda-executor'
+          if timeout --foreground --signal=TERM --kill-after=5s 30s \
+            "${compose[@]}" run --rm --no-deps lightpanda-executor-socket-init; then
+            echo "nonempty root:root/0755 executor volume was accepted" >&2
+            exit 1
+          fi
+          docker run --rm --network none --read-only --cap-drop ALL --cap-add CHOWN \
+            --mount \
+              type=volume,source=jobseek-lightpanda-b0-executor-socket,target=/run/jobseek-lightpanda-executor \
+            --entrypoint /bin/sh jobseek-crawler-slim-ci:pr \
+            -eu -c 'rm /run/jobseek-lightpanda-executor/unsafe; chmod 0700 /run/jobseek-lightpanda-executor; chown 10001:10001 /run/jobseek-lightpanda-executor'
+          timeout --foreground --signal=TERM --kill-after=5s 30s \
+            "${compose[@]}" up -d --no-deps --force-recreate lightpanda-producer
+          timeout --foreground --signal=TERM --kill-after=5s 30s \
+            "${compose[@]}" up -d --no-deps --force-recreate lightpanda-executor
+          for service in lightpanda-producer lightpanda-executor; do
+            container_id="$("${compose[@]}" ps -aq "$service")"
+            if [[ -z "$container_id" ]]; then
+              "${compose[@]}" ps -a
+              "${compose[@]}" logs "$service"
+              exit 1
+            fi
+            for attempt in $(seq 1 30); do
+              state="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$container_id")"
+              [[ "$state" == healthy ]] && break
+              if [[ "$state" == exited || "$state" == dead ]] || ((attempt == 30)); then
+                "${compose[@]}" logs "$service"
+                exit 1
+              fi
+              sleep 1
+            done
+          done
+          timeout --foreground --signal=TERM --kill-after=5s 30s \
+            "${compose[@]}" run --rm --no-deps \
+            --entrypoint /app/.venv/bin/python worker-1 -c \
+            'import asyncio; from src.lightpanda.producer_client import request_manifest; result = asyncio.run(request_manifest("c1")); assert result.board_slugs == ("browser-use-careers",)'
+
+      - name: Verify installed native ATS inventory entrypoint offline
+        run: |
+          timeout --foreground --signal=TERM --kill-after=5s 30s \
+            docker run --rm --network none --read-only \
+            --entrypoint /usr/local/bin/go-ats-inventory jobseek-crawler-slim-ci:pr --help
+          test "$(docker image inspect --format '{{index .Config.Labels "org.jobseek.crawler.native-ats-host-tools"}}' jobseek-crawler-slim-ci:pr)" = v1
+          test "$(timeout --foreground --signal=TERM --kill-after=5s 30s \
+            docker run --rm --network none --read-only --memory 96m --cpus 0.25 --pids-limit 32 \
+            --entrypoint /usr/local/bin/go-ats-inventory jobseek-crawler-slim-ci:pr host-capabilities)" = jobseek.ats-host-tools/v1
+
+      - name: Verify installed Go enrichment parity offline
+        run: |
+          timeout --foreground --signal=TERM --kill-after=5s 90s \
+            docker run --rm --network none --read-only \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/apps/crawler/go/job-enrichment/testdata,target=/fixtures,readonly" \
+            --entrypoint /app/.venv/bin/python jobseek-crawler-slim-ci:pr \
+            -I /fixtures/verify_installed.py /usr/local/bin/job-enrichment /app/data
+
+      - name: Verify installed Go location parity offline
+        run: |
+          timeout --foreground --signal=TERM --kill-after=5s 90s \
+            docker run --rm --network none --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/apps/crawler/go/job-enrichment/testdata,target=/fixtures,readonly" \
+            --entrypoint /app/.venv/bin/python jobseek-crawler-slim-ci:pr \
+            -I /fixtures/verify_location_installed.py
+
+      - name: Verify installed SuccessFactors parser parity offline
+        run: |
+          timeout --foreground --signal=TERM --kill-after=5s 90s \
+            docker run --rm --network none --read-only \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/apps/crawler/go/successfactors-rss-monitor/testdata,target=/fixtures,readonly" \
+            --entrypoint /app/.venv/bin/python jobseek-crawler-slim-ci:pr \
+            -I /fixtures/verify_installed.py /usr/local/bin/successfactors-rss-monitor-live
+
+      - name: Verify installed Recruitee parser parity offline
+        run: |
+          timeout --foreground --signal=TERM --kill-after=5s 90s \
+            docker run --rm --network none --read-only \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/apps/crawler/go/recruitee-monitor/testdata,target=/fixtures,readonly" \
+            --entrypoint /app/.venv/bin/python jobseek-crawler-slim-ci:pr \
+            -I /fixtures/verify_installed.py /usr/local/bin/recruitee-monitor-live
+
+      - name: Verify installed Pinpoint parser parity offline
+        run: |
+          timeout --foreground --signal=TERM --kill-after=5s 90s \
+            docker run --rm --network none --read-only \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/apps/crawler/go/pinpoint-monitor/testdata,target=/fixtures,readonly" \
+            --entrypoint /app/.venv/bin/python jobseek-crawler-slim-ci:pr \
+            -I /fixtures/verify_installed.py /usr/local/bin/pinpoint-monitor-live
+
+      - name: Verify installed Ashby request parity offline
+        run: |
+          timeout --foreground --signal=TERM --kill-after=5s 90s \
+            docker run --rm --network none --read-only \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/apps/crawler/go/ashby-monitor/testdata,target=/fixtures,readonly" \
+            --entrypoint /app/.venv/bin/python jobseek-crawler-slim-ci:pr \
+            -I /fixtures/verify_installed.py /usr/local/bin/ashby-monitor-live
+
+      - name: Verify installed SmartRecruiters monitor and detail parity offline
+        run: |
+          docker run --rm --network none --read-only \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/apps/crawler/go/smartrecruiters-monitor/testdata,target=/fixtures,readonly" \
+            --entrypoint /app/.venv/bin/python jobseek-crawler-slim-ci:pr \
+            -I /fixtures/verify_installed.py /usr/local/bin/smartrecruiters-monitor-live
+
+      - name: Verify installed JOIN parser parity offline
+        run: |
+          timeout --foreground --signal=TERM --kill-after=5s 90s \
+            docker run --rm --network none --read-only \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/apps/crawler/go/join-monitor/testdata,target=/fixtures,readonly" \
+            --entrypoint /app/.venv/bin/python jobseek-crawler-slim-ci:pr \
+            -I /fixtures/verify_installed.py /usr/local/bin/join-monitor-live
+
+      - name: Verify installed JSON-LD parser parity offline
+        run: |
+          timeout --foreground --signal=TERM --kill-after=5s 90s \
+            docker run --rm --network none --read-only \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/apps/crawler/go/jsonld-detail/testdata,target=/fixtures,readonly" \
+            --entrypoint /app/.venv/bin/python jobseek-crawler-slim-ci:pr \
+            -I /fixtures/verify_installed.py /usr/local/bin/jsonld-detail-live
+
+      - name: Verify installed DOM extractor parity offline
+        run: |
+          timeout --foreground --signal=TERM --kill-after=5s 90s \
+            docker run --rm --network none --read-only \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/apps/crawler/go/dom-detail/testdata,target=/fixtures,readonly" \
+            --entrypoint /app/.venv/bin/python jobseek-crawler-slim-ci:pr \
+            -I /fixtures/verify_installed.py /usr/local/bin/dom-detail-parse /usr/local/bin/dom-detail-fetch
+
+      - name: Verify installed build info for all long-lived roles
+        run: |
+          set -euo pipefail
+          expected_version="$(tr -d '[:space:]' < apps/crawler/VERSION)"
+          docker run --rm \
+            --platform linux/amd64 \
+            --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
+            --workdir /tmp \
+            --mount \
+              "type=bind,source=$GITHUB_WORKSPACE/apps/crawler/scripts/verify-build-info-release.py,target=/tmp/verify-build-info-release.py,readonly" \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            --entrypoint /app/.venv/bin/python \
+            jobseek-crawler-slim-ci:pr \
+            -I /tmp/verify-build-info-release.py \
+            --expected-version "$expected_version" \
+            --require-installed
+
+          misleading_version="$RUNNER_TEMP/misleading-crawler-VERSION"
+          printf '0.13.111\n' >"$misleading_version"
+          docker run --rm \
+            --platform linux/amd64 \
+            --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
+            --workdir /tmp \
+            --mount \
+              "type=bind,source=$GITHUB_WORKSPACE/apps/crawler/scripts/verify-build-info-release.py,target=/tmp/verify-build-info-release.py,readonly" \
+            --mount \
+              "type=bind,source=$misleading_version,target=/app/VERSION,readonly" \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            -e PYTHONPATH=/app \
+            --entrypoint /app/.venv/bin/python \
+            jobseek-crawler-slim-ci:pr \
+            /tmp/verify-build-info-release.py \
+            --expected-version "$expected_version" \
+            --require-source-checkout \
+            --expected-source-root /app
+
+      - name: Test installed sync data-root contract
+        run: |
+          set -euo pipefail
+          staged_data="$(mktemp -d)"
+          trap 'rm -rf "$staged_data"' EXIT
+          python3 - "$staged_data" <<'PY'
+          import csv
+          import sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          csvs = {
+              "companies.csv": (
+                  [
+                      "slug", "name", "website", "logo_url", "icon_url",
+                      "logo_type", "industry", "employee_count_range",
+                      "founded_year", "extras",
+                  ],
+                  {
+                      "slug": "ci-staged", "name": "CI Staged",
+                      "website": "https://ci.invalid", "logo_type": "wordmark",
+                      "industry": "901", "employee_count_range": "1",
+                      "founded_year": "2026", "extras": "{}",
+                  },
+              ),
+              "boards.csv": (
+                  [
+                      "company_slug", "board_slug", "board_url", "monitor_type",
+                      "monitor_config", "scraper_type", "scraper_config",
+                  ],
+                  {
+                      "company_slug": "ci-staged", "board_slug": "ci-staged",
+                      "board_url": "https://ci.invalid/jobs",
+                      "monitor_type": "greenhouse", "monitor_config": "{}",
+                  },
+              ),
+              "occupation_domains.csv": (
+                  ["slug", "en", "de", "fr", "it"],
+                  {"slug": "sentinel-domain", "en": "Sentinel Domain"},
+              ),
+              "occupations.csv": (
+                  [
+                      "slug", "parent", "domain", "en", "de", "fr", "it",
+                      "pl", "es", "nl", "pt", "cs", "sv", "hu", "ro", "bg",
+                      "el", "da", "fi", "hr", "sk", "sl", "lt", "lv", "et",
+                      "aliases",
+                  ],
+                  {
+                      "slug": "sentinel-occupation", "domain": "sentinel-domain",
+                      "en": "Sentinel Engineer", "aliases": "Sentinel Builder",
+                  },
+              ),
+              "seniority.csv": (
+                  ["slug", "en", "de", "fr", "it", "aliases"],
+                  {"slug": "sentinel-seniority", "en": "Sentinel Seniority"},
+              ),
+              "industries.csv": (
+                  ["id", "name", "keywords"],
+                  {"id": "901", "name": "Sentinel Industry", "keywords": "sentinel"},
+              ),
+              "company_descriptions.csv": (
+                  ["slug", "en", "de", "fr", "it"],
+                  {"slug": "ci-staged", "en": "Sentinel description"},
+              ),
+              "technologies.csv": (
+                  ["slug", "name", "category", "patterns", "flags"],
+                  {
+                      "slug": "sentinel-technology", "name": "Sentinel Technology",
+                      "category": "other", "patterns": "SentinelTech",
+                  },
+              ),
+          }
+          for filename, (fieldnames, row) in csvs.items():
+              with (root / filename).open("w", newline="", encoding="utf-8") as handle:
+                  writer = csv.DictWriter(handle, fieldnames=fieldnames)
+                  writer.writeheader()
+                  writer.writerow(row)
+          PY
+
+          docker run --rm -i \
+            --platform linux/amd64 \
+            --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
+            --mount "type=bind,source=$staged_data,target=/app/data,readonly" \
+            --workdir /tmp \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            --entrypoint /app/.venv/bin/python \
+            jobseek-crawler-slim-ci:pr - <<'PY'
+          import errno
+          import sys
+          from pathlib import Path
+
+          from src import sync
+          from src.cli import _resolve_ats_registry_paths
+          from src.core import occupation_resolve, seniority_resolve, technology_resolve
+          from src.core.enrich import company
+
+          module_path = Path(sync.__file__).resolve()
+          assert module_path.is_relative_to("/app/.venv")
+          assert "site-packages" in module_path.parts
+          assert "/app/src" not in sys.path
+          assert Path.cwd() == Path("/tmp")
+          assert sync.get_data_dir() == Path("/app/data")
+          assert _resolve_ats_registry_paths(None, None) == (
+              Path("/app/data/companies.csv"),
+              Path("/app/data/boards.csv"),
+          )
+          sync._require_installed_sync_data_mount()
+          assert sync._load_companies()["slug"].to_list() == ["ci-staged"]
+          assert sync._load_boards()["board_slug"].to_list() == ["ci-staged"]
+          assert sync._load_occupation_domains()["slug"].to_list() == ["sentinel-domain"]
+          assert sync._load_occupations()["slug"].to_list() == ["sentinel-occupation"]
+          assert sync._load_seniority()["slug"].to_list() == ["sentinel-seniority"]
+          assert sync._load_industries()["id"].to_list() == ["901"]
+          assert sync._load_company_descriptions()["slug"].to_list() == ["ci-staged"]
+          assert sync._load_technologies()["slug"].to_list() == ["sentinel-technology"]
+          assert occupation_resolve.match_occupation("Sentinel Builder") == "sentinel-occupation"
+          assert seniority_resolve._load_seniority_slugs() == ["sentinel-seniority"]
+          assert technology_resolve.match_technologies("We use SentinelTech.") == [
+              "sentinel-technology"
+          ]
+          assert company.match_industry("Sentinel Industry") == 901
+          try:
+              (Path("/app/data") / "write-probe").touch()
+          except OSError as exc:
+              assert exc.errno in {errno.EROFS, errno.EACCES}
+          else:
+              raise AssertionError("/app/data must be mounted read-only")
+          PY
+
+          registry_output="$(
+            docker run --rm \
+              --platform linux/amd64 \
+              --read-only \
+              --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
+              --mount "type=bind,source=$staged_data,target=/app/data,readonly" \
+              --workdir /tmp \
+              --entrypoint /usr/local/bin/go-typesense-exporter \
+              jobseek-crawler-slim-ci:pr --sync-registry --dry-run
+          )"
+          REGISTRY_OUTPUT="$registry_output" python - <<'PY'
+          import json
+          import os
+
+          events = [json.loads(line) for line in os.environ["REGISTRY_OUTPUT"].splitlines()]
+          dry_run = next(event for event in events if event.get("msg") == "sync.registry.dry_run")
+          assert dry_run["engine"] == "go"
+          assert dry_run["companies"] == 1
+          assert dry_run["boards"] == 1
+          PY
+
+          if missing_output="$(
+            docker run --rm \
+              --platform linux/amd64 \
+              --workdir /tmp \
+              --entrypoint /usr/local/bin/go-typesense-exporter \
+              jobseek-crawler-slim-ci:pr \
+              --sync-registry 2>&1
+          )"; then
+            echo 'ERROR: naturally unmounted installed crawler sync succeeded' >&2
+            exit 1
+          fi
+          grep -Fq \
+            'installed crawler sync requires /app/data to be a separate read-only mount' \
+            <<<"$missing_output"
+
+      - name: Smoke-test read-only crawler entry point
+        run: |
+          docker run --rm \
+            --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            --entrypoint /app/.venv/bin/crawler \
+            jobseek-crawler-slim-ci:pr \
+            --help >/dev/null
+
+  lint-web:
+    name: Lint Web
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: node scripts/verify-pnpm-config.mjs
+
+      - run: pnpm lint
+
+  i18n-coverage:
+    name: i18n Coverage Web
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: bash scripts/check-i18n-coverage.sh
+
+  lint-crawler:
+    name: Lint Crawler
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          prune-cache: true
+          cache-dependency-glob: "apps/crawler/uv.lock"
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+
+      - run: uv sync --group dev
+        working-directory: apps/crawler
+
+      - run: uv run ruff check src/ tests/
+        working-directory: apps/crawler
+
+      - run: uv run ruff format --check src/ tests/
+        working-directory: apps/crawler
+
+  type-python:
+    name: Type Python
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          prune-cache: true
+          cache-dependency-glob: "apps/crawler/uv.lock"
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+
+      - run: uv sync --group dev
+        working-directory: apps/crawler
+
+      - run: uv run pyright --level error
+        working-directory: apps/crawler
+
+  type-all:
+    name: Type All
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # turbo run typecheck has dependsOn: ["^build"], so @jseek/mcp-server
+      # is built once and all consumers (apps/web) typecheck against the
+      # built declarations. Covers every TS workspace in the monorepo.
+      - run: pnpm --filter @jseek/mcp-server test
+
+      - run: pnpm typecheck
+
+  test-web:
+    name: Test Web
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: docker.io/library/postgres:17-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+        env:
+          POSTGRES_DB: jobseek_notification_fixture
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d jobseek_notification_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    # `packages/mcp-server/package.json` has `"prepare": "tsc"`, so
+    # `pnpm install --frozen-lockfile` below builds `dist/` automatically.
+    # No explicit `pnpm --filter @jseek/mcp-server build` step is needed.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Enforce zero-call blog mention build budget
+        run: pnpm --filter @jobseek/web blog-mentions:check
+
+      - name: Generate company Proxy exclusions
+        run: pnpm --filter @jobseek/web proxy-matchers:update
+
+      - run: >
+          pnpm --filter @jobseek/web exec vitest run
+          --exclude src/lib/search/__tests__/typesense.e2e.test.ts
+
+      - name: Verify notification delivery transactions against PostgreSQL
+        env:
+          NOTIFICATION_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/jobseek_notification_fixture
+        run: >-
+          pnpm --filter @jobseek/web exec vitest run
+          src/lib/services/__tests__/notification-delivery-pg.test.ts
+
+      - name: Verify standalone narrowed host worker
+        run: |
+          pnpm --dir apps/web exec tsx scripts/build-narrowed-worker.ts
+          python3 -m unittest discover -s scripts -p 'test_ai_filter_refresh.py'
+          bash -n deploy/ai-filter-refresh/install-host.sh deploy/ai-filter-refresh/deploy-remote.sh
+          systemd-analyze verify deploy/systemd/jobseek-ai-filter-refresh.service deploy/systemd/jobseek-ai-filter-refresh.timer
+
+      - name: Verify narrowed freshness transactions against PostgreSQL
+        env:
+          PGPASSWORD: postgres
+          AI_FILTER_TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/jobseek_ai_filter_fixture
+        run: |
+          psql -h 127.0.0.1 -U postgres -c 'CREATE DATABASE jobseek_ai_filter_fixture'
+          pnpm --filter @jobseek/web exec vitest run src/lib/ai-filter/refresh-pg.test.ts
+
+      - name: Verify Stripe billing transactions against PostgreSQL
+        env:
+          PGPASSWORD: postgres
+          STRIPE_TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/jobseek_stripe_fixture
+        run: |
+          createdb -h 127.0.0.1 -U postgres jobseek_stripe_fixture
+          pnpm --filter @jobseek/web exec vitest run src/lib/stripe
+
+      - name: Verify product-news consent and signup against PostgreSQL
+        env:
+          PGPASSWORD: postgres
+          PRODUCT_NEWS_TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/jobseek_product_news_fixture
+        run: |
+          createdb -h 127.0.0.1 -U postgres jobseek_product_news_fixture
+          pnpm --filter @jobseek/web exec vitest run src/lib/services/__tests__/product-news-pg.test.ts
+
+      - run: pnpm --filter @jobseek/trace-viewer test
+
+      - run: pnpm --filter @jobseek/trace-viewer build
+
+  test-company-reference:
+    name: Test Company Reference Contract
+    needs: changes
+    if: needs.changes.outputs.company_reference == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: docker.io/library/postgres:17-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+        env:
+          POSTGRES_DB: jobseek_company_reference_ci_fixture
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d jobseek_company_reference_ci_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      COMPANY_REFERENCE_TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/jobseek_company_reference_ci_fixture
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install browser
+        run: pnpm --filter @jobseek/web exec playwright install --with-deps chromium
+      - name: Prove reference-only services and retained historical phase invariants
+        run: pnpm --filter @jobseek/web test:company-reference
+      - name: Prove authenticated reference-only picker save and persisted reload
+        env:
+          COMPANY_REFERENCE_TEST_WRITE_MODE: reference
+        run: pnpm --filter @jobseek/web test:company-reference:browser
+
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          prune-cache: true
+          cache-dependency-glob: "apps/crawler/uv.lock"
+      - name: Install matching isolated PostgreSQL 17 restore tools
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-17 postgresql-client-17
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+      - name: Prove historical packet compatibility and actual compiled migration rehearsal
+        env:
+          WEB_POSTGRES_BACKUP_LOCAL_RESTORE: "1"
+        run: |
+          node --test scripts/company-reference-rehearsal.test.mjs
+          cd apps/crawler
+          uv run --frozen pytest tests/test_web_postgresql_company_reference_backup.py tests/test_company_reference_rehearsal.py tests/test_web_postgresql_backup_operations.py tests/test_data_backup.py tests/test_web_postgresql_backup_image_gc.py -q
+
+  test-web-typesense-e2e:
+    name: Test Web Typesense E2E
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    services:
+      typesense:
+        image: mirror.gcr.io/typesense/typesense:27.1@sha256:5c12af89130b8ee0be11541321ba8a3a7c7a538d7c6cd95e0409dc2d75ca6455
+        ports:
+          - 8108:8108
+        options: --tmpfs /data:rw
+        env:
+          TYPESENSE_API_KEY: local_dev_typesense_key
+          TYPESENSE_DATA_DIR: /data
+    env:
+      REQUIRE_TYPESENSE_E2E: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Wait for Typesense
+        run: |
+          for _ in {1..60}; do
+            if curl -fsS http://localhost:8108/health >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          curl -fsS http://localhost:8108/health
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm --filter @jobseek/web exec vitest run src/lib/search/__tests__/typesense.e2e.test.ts
+
+  test-web-isr:
+    # Slow lane: runs `pnpm build` once via the vitest globalSetup
+    # (`apps/web/test-setup/run-prod-build.ts`) and asserts each
+    # must-stay-cacheable route is classified with its expected glyph
+    # (`◐ Partial Prerender` or `○ Static`) in Next 16's route summary.
+    # Catches three classes the build itself cannot: parser drift if
+    # Next's stdout shape changes, list rot if a route is removed, and
+    # ◐↔○ classification drift (the build only fails on `→ ƒ`). See
+    # #2885 (and incident #2243).
+    name: Test Web ISR (slow)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-web-build-env
+        with:
+          app-url: http://localhost:3000
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # `pnpm install` auto-builds `packages/mcp-server/dist/` via its
+      # `prepare` script (`"prepare": "tsc"`), so no explicit build step
+      # is needed. `pnpm test:isr` then runs `pnpm build` itself via
+      # vitest globalSetup (`apps/web/test-setup/run-prod-build.ts`).
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm --filter @jobseek/web test:isr
+
+  test-shim:
+    name: Test Murmur Shim
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm --filter @jobseek/murmur-shim test
+
+      - run: pnpm --filter @jobseek/murmur-shim build
+
+      - name: Boundary gate (validateUrl/safeFetch)
+        run: bash apps/murmur-shim/scripts/grep-validateurl-boundary.sh
+
+  test-crawler:
+    name: Test Crawler
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          prune-cache: true
+          cache-dependency-glob: "apps/crawler/uv.lock"
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+
+      - name: Install frozen runtime-contract protoc
+        working-directory: apps/crawler
+        env:
+          PROTOC_LINUX_X86_64_SHA256: bc8211ce760bd43ee21ddc145d6d9dbaeeabae205267a79d9054a240e367d4b4
+        run: |
+          set -euo pipefail
+          version="$(python -c 'import json; from pathlib import Path; value=json.loads(Path("contracts/v1/baseline/manifest.json").read_text())["generator"]; prefix="libprotoc "; assert value.startswith(prefix); print(value.removeprefix(prefix))')"
+          test "$version" = "36.0"
+          archive="$RUNNER_TEMP/protoc-$version-linux-x86_64.zip"
+          protoc_root="$RUNNER_TEMP/protoc-$version"
+          curl --fail --location --proto '=https' --tlsv1.2 \
+            --retry 5 --retry-all-errors \
+            --output "$archive" \
+            "https://github.com/protocolbuffers/protobuf/releases/download/v$version/protoc-$version-linux-x86_64.zip"
+          printf '%s  %s\n' "$PROTOC_LINUX_X86_64_SHA256" "$archive" | sha256sum --check --strict
+          unzip -q "$archive" -d "$protoc_root"
+          "$protoc_root/bin/protoc" --version | grep -Fx "libprotoc $version"
+          printf '%s\n' "$protoc_root/bin" >>"$GITHUB_PATH"
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: apps/crawler/go/jsonld-detail/go.mod
+          cache-dependency-path: apps/crawler/go/jsonld-detail/go.sum
+
+      - run: uv sync --frozen --group dev
+        working-directory: apps/crawler
+
+      - name: Test native host deployment tools
+        working-directory: apps/crawler/go/deploy-tools
+        run: |
+          go test -race ./...
+          go vet ./...
+          go mod tidy -diff
+          test -z "$(gofmt -l .)"
+          go build -o "$RUNNER_TEMP/crawler-maintenance-tools" .
+
+      - name: Compare original and native host hygiene commands
+        env:
+          JOBSEEK_NATIVE_HYGIENE_BINARY: ${{ runner.temp }}/crawler-maintenance-tools
+        run: node --test scripts/crawler-host-hygiene.test.mjs
+
+      - name: Verify native ATS inventory and durable candidate queue
+        working-directory: apps/crawler/go/ats-inventory
+        run: |
+          set -euo pipefail
+          go test -race ./...
+          go vet ./...
+          go mod tidy -diff
+          test -z "$(gofmt -l .)"
+
+      - name: Verify shared Go enrichment before Python bridge tests
+        working-directory: apps/crawler/go/job-enrichment
+        run: |
+          set -euo pipefail
+          go test -race ./...
+          go vet ./...
+          go mod tidy -diff
+          test -z "$(gofmt -l .)"
+
+      - run: uv run pytest tests/ -v --ignore=tests/e2e/test_typesense_indexing.py
+        working-directory: apps/crawler
+
+      - name: Verify the web backup helper survives real Docker GC
+        env:
+          JOBSEEK_RUN_DOCKER_GC_INTEGRATION: "1"
+          JOBSEEK_ALLOW_DESTRUCTIVE_DOCKER_GC_TEST: github-hosted-ephemeral-runner
+        run: >-
+          uv run pytest tests/test_web_postgresql_backup_image_gc.py -q
+          -k real_docker_prune_retains_the_leased_digest
+        working-directory: apps/crawler
+
+      - name: Verify Redis noeviction write pressure
+        run: |
+          docker run --detach --name jobseek-redis-pressure \
+            --publish 127.0.0.1:6380:6379 \
+            redis:8-alpine \
+            redis-server --maxmemory 8mb --maxmemory-policy noeviction --save ""
+          for _ in {1..20}; do
+            if docker exec jobseek-redis-pressure redis-cli ping | grep -qx PONG; then
+              break
+            fi
+            sleep 1
+          done
+          uv run python ../../scripts/test-redis-noeviction-pressure.py \
+            --url redis://127.0.0.1:6380/15
+        working-directory: apps/crawler
+
+      - name: Stop Redis pressure fixture
+        if: always()
+        run: docker rm --force jobseek-redis-pressure || true
+
+  test-crawler-typesense-e2e:
+    name: Test Crawler Typesense E2E
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    services:
+      typesense:
+        image: mirror.gcr.io/typesense/typesense:27.1@sha256:5c12af89130b8ee0be11541321ba8a3a7c7a538d7c6cd95e0409dc2d75ca6455
+        ports:
+          - 8108:8108
+        options: --tmpfs /data:rw
+        env:
+          TYPESENSE_API_KEY: local_dev_typesense_key
+          TYPESENSE_DATA_DIR: /data
+    env:
+      TYPESENSE_HOST: localhost
+      TYPESENSE_PORT: "8108"
+      TYPESENSE_PROTOCOL: http
+      TYPESENSE_OPERATIONS_KEY: local_dev_typesense_key
+      REQUIRE_TYPESENSE_E2E: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Wait for Typesense
+        run: |
+          for _ in {1..60}; do
+            if curl -fsS http://localhost:8108/health >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          curl -fsS http://localhost:8108/health
+
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          prune-cache: true
+          cache-dependency-glob: "apps/crawler/uv.lock"
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+
+      - run: uv sync --group dev
+        working-directory: apps/crawler
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: apps/crawler/go/typesense-exporter/go.mod
+          cache-dependency-path: apps/crawler/go/typesense-exporter/go.sum
+
+      - name: Build Go Typesense schema runtime
+        working-directory: apps/crawler/go/typesense-exporter
+        run: |
+          mkdir -p "$RUNNER_TEMP/jobseek-go-bin"
+          go build -trimpath -o "$RUNNER_TEMP/jobseek-go-bin/go-typesense-exporter" .
+          echo "$RUNNER_TEMP/jobseek-go-bin" >> "$GITHUB_PATH"
+
+      - run: uv run python ../../scripts/typesense-setup.py --force
+        working-directory: apps/crawler
+
+      - run: uv run pytest tests/e2e/test_typesense_indexing.py -v
+        working-directory: apps/crawler
+
+  test-crawler-postgres-cdc-e2e:
+    name: Test Crawler PostgreSQL E2E
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: docker.io/library/postgres:16-alpine@sha256:20edbde7749f822887a1a022ad526fde0a47d6b2be9a8364433605cf65099416
+        ports:
+          - 5432:5432
+        env:
+          POSTGRES_USER: crawler
+          POSTGRES_PASSWORD: crawler
+          POSTGRES_DB: crawler
+        options: >-
+          --health-cmd "pg_isready -U crawler -d crawler"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      LOCAL_DATABASE_URL: postgresql://crawler:crawler@localhost:5432/crawler
+      REQUIRE_POSTGRES_E2E: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          prune-cache: true
+          cache-dependency-glob: "apps/crawler/uv.lock"
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: apps/crawler/go/jsonld-detail/go.mod
+          cache-dependency-path: apps/crawler/go/jsonld-detail/go.sum
+
+      - run: uv sync --group dev
+        working-directory: apps/crawler
+
+      - run: uv run alembic -c src/migrations/alembic.ini upgrade head
+        working-directory: apps/crawler
+
+      - run: >-
+          uv run pytest
+          tests/e2e/test_tdm_reservations.py
+          tests/e2e/test_postgres_cdc_commit_order.py
+          tests/e2e/test_foreign_relisting.py
+          tests/e2e/test_board_quarantine_backoff.py
+          tests/e2e/test_labeller_sampling_plan.py
+          tests/e2e/test_postgres_pool_session_guards.py
+          tests/e2e/test_lightpanda_write_fence.py
+          tests/e2e/test_durable_source_identity.py
+          tests/e2e/test_merck_identity_migration.py
+          tests/e2e/test_nw_provider_migration.py
+          tests/e2e/test_umantis_provider_migration.py
+          -v
+        working-directory: apps/crawler
+
+  coverage-crawler:
+    name: Coverage Crawler
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          prune-cache: true
+          cache-dependency-glob: "apps/crawler/uv.lock"
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+
+      - run: uv sync --group dev
+        working-directory: apps/crawler
+
+      - name: Monitor parser coverage
+        working-directory: apps/crawler
+        run: >
+          uv run pytest
+          tests/test_recruitee.py
+          tests/test_smartrecruiters.py
+          tests/test_hm_group_boards.py
+          tests/test_smartrecruiters_canonical_identity.py
+          tests/test_nagarro.py
+          tests/test_talentbrew.py
+          --cov=src.core.monitors.recruitee
+          --cov=src.core.monitors.smartrecruiters
+          --cov=src.core.monitors.talentbrew
+          --cov-report=term-missing
+          --cov-fail-under=85
+
+  coverage-web:
+    name: Coverage Web
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: >
+          pnpm --filter @jobseek/web exec vitest run
+          --config vitest.coverage.config.ts
+          --exclude src/lib/search/__tests__/typesense.e2e.test.ts
+
+  coverage-shim:
+    name: Coverage Murmur Shim
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm --filter @jobseek/murmur-shim test:coverage
+
+  data-validation:
+    name: Data Validation
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: docker.io/library/postgres:17-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+        env:
+          POSTGRES_USER: crawler
+          POSTGRES_PASSWORD: crawler
+          POSTGRES_DB: jobseek_registry_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U crawler -d jobseek_registry_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: apps/crawler/go/typesense-exporter/go.mod
+          cache-dependency-path: apps/crawler/go/typesense-exporter/go.sum
+
+      - run: python scripts/validate_data_csv.py
+        working-directory: apps/crawler
+
+      - name: Validate prepared native registry in scratch PostgreSQL
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+          INPUT_PR: ${{ github.event.inputs.pr || '' }}
+          GO_TYPESENSE_TEST_DATABASE_URL: postgresql://crawler:crawler@127.0.0.1:5432/jobseek_registry_test?sslmode=disable
+          REGISTRY_TEST_DATA_DIR: ../../data
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == pull_request ]]; then
+            base="$PR_BASE_SHA"
+          elif [[ "$EVENT_NAME" == workflow_dispatch && -n "$INPUT_PR" ]]; then
+            base="$(git merge-base HEAD origin/main)"
+          else
+            base="$(git rev-parse HEAD^)"
+          fi
+          git show "$base:apps/crawler/data/boards.csv" > "$RUNNER_TEMP/native-registry-base-boards.csv"
+          test -s "$RUNNER_TEMP/native-registry-base-boards.csv"
+          cd apps/crawler/go/typesense-exporter
+          REGISTRY_TEST_BASE_BOARDS="$RUNNER_TEMP/native-registry-base-boards.csv" \
+            go test -count=1 -run '^TestRegistry(PostgresActualRepository|NativePreparedBeisenAndDetailEligibility|NativeChangedRepositoryBoards)$' .
+
+  migration-drift:
+    name: Migration Drift
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: docker.io/library/postgres:17-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+        env:
+          POSTGRES_DB: jobseek_auth_fixture
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d jobseek_auth_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm --filter @jobseek/web db:check
+
+      - name: Execute Better Auth issuer migration against PostgreSQL 17
+        env:
+          AUTH_FIXTURE_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/jobseek_auth_fixture
+        run: >-
+          pnpm --filter @jobseek/web exec tsx
+          scripts/test-better-auth-account-issuer-pg17.ts
+          --database-url "$AUTH_FIXTURE_DATABASE_URL"
+
+      - name: Execute notification policy migration against PostgreSQL 17
+        env:
+          NOTIFICATION_FIXTURE_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/jobseek_auth_fixture
+        run: >-
+          pnpm --filter @jobseek/web exec tsx
+          scripts/test-notification-policy-pg17.ts
+          --database-url "$NOTIFICATION_FIXTURE_DATABASE_URL"
+
+      - name: Execute Paddle billing isolation migration against PostgreSQL 17
+        run: >-
+          pnpm --filter @jobseek/web exec tsx
+          scripts/test-paddle-billing-pg.ts
+          --database-url postgresql://postgres:postgres@127.0.0.1:5432/jobseek_auth_fixture
+
+      - name: Execute Stripe billing isolation migration against PostgreSQL 17
+        run: >-
+          pnpm --filter @jobseek/web exec tsx
+          scripts/test-stripe-billing-pg.ts
+          --database-url postgresql://postgres:postgres@127.0.0.1:5432/jobseek_auth_fixture
+
+      - name: Execute MCP feedback storage contract against PostgreSQL 17
+        env:
+          MCP_FEEDBACK_TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/jobseek_auth_fixture
+        run: pnpm --filter @jobseek/web exec vitest run src/db/__tests__/mcp-feedback-migration.test.ts
+
+      - name: Install PostgreSQL 17 client for company-reference restore verification
+        run: |
+          set -euo pipefail
+          . /etc/os-release
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl --fail --silent --show-error \
+            -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          printf 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt %s-pgdg main\n' "$VERSION_CODENAME" \
+            | sudo tee /etc/apt/sources.list.d/jobseek-pgdg.list > /dev/null
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      - name: Execute company reference expansion and restore against PostgreSQL 17
+        working-directory: apps/web
+        env:
+          COMPANY_REFERENCE_MIGRATION_TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/jobseek_auth_fixture
+        run: |
+          test -n "$COMPANY_REFERENCE_MIGRATION_TEST_DATABASE_URL"
+          pnpm exec vitest run src/db/__tests__/company-reference-migration.test.ts
+
+  web-smoke:
+    name: Web Build Smoke
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-web-build-env
+        with:
+          app-url: http://127.0.0.1:3100
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm --filter @jobseek/web build
+
+      - run: pnpm --filter @jobseek/web check:bundle
+
+      - run: pnpm --filter @jobseek/web exec playwright install chromium
+
+      - run: pnpm --filter @jobseek/web smoke
+
+  ws-package-smoke:
+    name: ws-package wheel smoke test
+    needs: changes
+    if: needs.changes.outputs.crawler_code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+
+      - name: Build slim ws-package wheel
+        working-directory: apps/crawler/ws-package
+        run: |
+          python -m pip install --upgrade pip build hatchling
+          python -m build --wheel
+
+      - name: Install wheel into clean venv
+        run: |
+          python -m venv /tmp/ws-smoke
+          /tmp/ws-smoke/bin/pip install apps/crawler/ws-package/dist/*.whl
+
+      - name: Import smoke test
+        run: |
+          /tmp/ws-smoke/bin/python apps/crawler/ws-package/smoketest.py
+
+      - name: ws --help / --version work end-to-end
+        run: |
+          /tmp/ws-smoke/bin/ws --help
+          /tmp/ws-smoke/bin/ws --version
+
+  version-check:
+    name: Version bump check
+    needs: changes
+    if: needs.changes.outputs.is_pr == 'true' && needs.changes.outputs.crawler_code == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Resolve trusted PR context
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.inputs.pr }}
+        run: |
+          set -euo pipefail
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
+          {
+            echo "base_sha=$(jq -r '.base.sha' <<< "$pr")"
+            echo "head_sha=$(jq -r '.head.sha' <<< "$pr")"
+            echo "author=$(jq -r '.user.login' <<< "$pr")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Enforce crawler release policy
+        run: >-
+          node scripts/check-crawler-version.mjs
+          --base "${{ steps.pr.outputs.base_sha }}"
+          --head "${{ steps.pr.outputs.head_sha }}"
+          --author "${{ steps.pr.outputs.author }}"
+
+  probe-new-boards:
+    name: Probe new/changed boards
+    needs: changes
+    if: needs.changes.outputs.is_pr == 'true' && needs.changes.outputs.boards_csv == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          prune-cache: true
+          cache-dependency-glob: "apps/crawler/uv.lock"
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+
+      - run: uv sync
+        working-directory: apps/crawler
+
+      - name: Fetch base ref
+        env:
+          BASE_REF: ${{ needs.changes.outputs.base_ref }}
+        run: git fetch --depth=1 origin "$BASE_REF"
+
+      - name: Probe added/changed boards
+        working-directory: apps/crawler
+        env:
+          BASE_REF: ${{ needs.changes.outputs.base_ref }}
+        run: uv run python ../../scripts/probe-new-boards.py --base-ref "origin/$BASE_REF"
+
+  test-web-postgresql-retirement:
+    name: Test Web PostgreSQL Retirement
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.13'
+      - name: Test complete transfer, source fencing, role grants, and failure paths
+        env:
+          WEB_DB_TEST_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s scripts -p 'test_web_postgresql_retirement.py' -v
+          bash -n deploy/web-postgresql/deploy-remote.sh
+          systemd-analyze verify deploy/web-postgresql/jobseek-web-postgresql.service
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24
+      - name: Verify worker activation with a restricted PostgreSQL 17 schema owner
+        env:
+          WEB_DB_TEST_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/retirement-driver" --ignore-scripts --no-audit --no-fund postgres@3.4.9
+          export WEB_DB_DRIVER_TEST_MODULE="$RUNNER_TEMP/retirement-driver/node_modules/postgres/src/index.js"
+          node --experimental-strip-types --test scripts/test-narrowed-worker-role.mjs
+
+  required-ci:
+    name: Required CI
+    if: always()
+    needs:
+      - dependency-review
+      - workflow-security
+      - test-web-postgresql-retirement
+      - changes
+      - test-feed-reader-pg16
+      - test-go-b0-supervisor
+      - test-go-b0-executor
+      - test-go-ordinary
+      - test-go-r2-drain
+      - test-go-typesense-exporter
+      - test-go-dom-extractor
+      - crawler-image
+      - lint-web
+      - i18n-coverage
+      - lint-crawler
+      - type-python
+      - type-all
+      - test-web
+      - test-web-typesense-e2e
+      - test-company-reference
+      - test-web-isr
+      - test-shim
+      - test-crawler
+      - test-crawler-typesense-e2e
+      - test-crawler-postgres-cdc-e2e
+      - coverage-crawler
+      - coverage-web
+      - coverage-shim
+      - data-validation
+      - migration-drift
+      - web-smoke
+      - ws-package-smoke
+      - version-check
+      - probe-new-boards
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+    steps:
+      - name: Check required job results
+        env:
+          NEEDS_JSON: ${{ toJson(needs) }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_PR: ${{ github.event.inputs.pr || '' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          node <<'NODE'
+          const needs = JSON.parse(process.env.NEEDS_JSON);
+          const eventName = process.env.EVENT_NAME;
+          const code = needs.changes?.outputs?.code === "true";
+          const crawlerCode = needs.changes?.outputs?.crawler_code === "true";
+          const feedReader = needs.changes?.outputs?.feed_reader === "true";
+          const companyReference = needs.changes?.outputs?.company_reference === "true";
+          const boardsCsv = needs.changes?.outputs?.boards_csv === "true";
+          const isPr = needs.changes?.outputs?.is_pr === "true";
+
+          const failures = [];
+
+          function requireSuccess(job, condition = true) {
+            const result = needs[job]?.result;
+            if (result === "failure" || result === "cancelled" || result === "timed_out") {
+              failures.push(`${job} ended with ${result}`);
+              return;
+            }
+            if (condition && result !== "success") {
+              failures.push(`${job} expected success, got ${result ?? "missing"}`);
+            }
+          }
+
+          requireSuccess("workflow-security");
+          requireSuccess("test-web-postgresql-retirement");
+          requireSuccess("changes");
+          requireSuccess("test-feed-reader-pg16", feedReader);
+          requireSuccess("data-validation");
+          requireSuccess("test-company-reference", companyReference);
+          requireSuccess("test-go-b0-supervisor", crawlerCode);
+          requireSuccess("test-go-b0-executor", crawlerCode);
+          requireSuccess("test-go-ordinary", crawlerCode);
+          requireSuccess("test-go-typesense-exporter", crawlerCode);
+          requireSuccess("test-go-dom-extractor", crawlerCode);
+          requireSuccess("dependency-review", eventName === "pull_request" && code);
+          requireSuccess("crawler-image", eventName === "pull_request" && isPr && crawlerCode);
+
+          for (const job of [
+            "lint-web",
+            "i18n-coverage",
+            "lint-crawler",
+            "type-python",
+            "type-all",
+            "test-web",
+            "test-web-typesense-e2e",
+            "test-web-isr",
+            "test-shim",
+            "test-crawler",
+            "test-crawler-typesense-e2e",
+            "test-crawler-postgres-cdc-e2e",
+            "coverage-crawler",
+            "coverage-web",
+            "coverage-shim",
+            "migration-drift",
+            "web-smoke",
+          ]) {
+            requireSuccess(job, code);
+          }
+
+          requireSuccess("ws-package-smoke", crawlerCode);
+          requireSuccess("version-check", isPr && crawlerCode);
+          requireSuccess("probe-new-boards", isPr && boardsCsv);
+
+          if (failures.length > 0) {
+            console.error("Required CI failed:");
+            for (const failure of failures) console.error(`- ${failure}`);
+            process.exit(1);
+          }
+          console.log("Required CI passed");
+          NODE
+          status=$?
+          set -e
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" && -n "$INPUT_PR" ]]; then
+            if [[ "$status" -eq 0 ]]; then
+              state=success
+              description="Required CI passed"
+            else
+              state=failure
+              description="Required CI failed"
+            fi
+
+            gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+              -f state="$state" \
+              -f context="Required CI" \
+              -f description="$description" \
+              -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          fi
+
+          exit "$status"

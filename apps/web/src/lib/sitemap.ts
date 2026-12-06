@@ -1,0 +1,190 @@
+import type { MetadataRoute } from "next";
+import { siteConfig } from "@/content/config";
+import { locales } from "@/lib/i18n";
+import { listBlogPosts, getBlogPost, getBlogPostLocales, type BlogPostSummary } from "@/lib/blog";
+import { logExternalError } from "@/lib/safe-external-error";
+
+/**
+ * Sitemap data + entry builders backing `app/sitemap.xml/route.ts`.
+ *
+ * Why a shared module instead of `app/sitemap.ts` (the Next.js file
+ * convention): exporting `generateSitemaps` from `app/sitemap.ts`
+ * registers a metadata route at `/sitemap.xml` that conflicts with an
+ * explicit Route Handler at the same URL. The file convention's
+ * auto-emitted index never reaches production crawlers (issue #2694),
+ * so we drop the file convention entirely and own the route.
+ *
+ * The route used to be sharded (`/sitemap.xml` index + `/sitemap/<id>.xml`
+ * per-shard, #2646). After companies left the index (#2821) the
+ * surviving content fits in a single urlset; sharding was retired.
+ */
+
+/**
+ * Build hreflang alternates map for a given path (without locale prefix).
+ *
+ * Includes `x-default` pointing at the English variant — matching the
+ * convention in `buildAlternates` (`@/lib/seo`) so page metadata and
+ * sitemap hreflang stay consistent (#2825). Without `x-default`, Bing
+ * raises an ambiguity warning and Google's "alternate page with
+ * proper canonical tag" classification gets noisier.
+ */
+function langAlternates(path: string): Record<string, string> {
+  const languages: Record<string, string> = {};
+  for (const locale of locales) {
+    languages[locale] = `${siteConfig.url}/${locale}${path}`;
+  }
+  languages["x-default"] = `${siteConfig.url}/en${path}`;
+  return languages;
+}
+
+export function staticEntries(): MetadataRoute.Sitemap {
+  const entries: MetadataRoute.Sitemap = [];
+
+  for (const item of siteConfig.seo.sitemap) {
+    const suffix = item.path === "/" ? "" : item.path;
+    const languages = langAlternates(suffix);
+    // `lastModified` reflects the last time the page's bot-visible
+    // content changed. `new Date()` (the previous behavior) makes
+    // every regen claim "modified now" and Bing eventually discounts
+    // the signal (#2824). Real content changes should bump the
+    // per-entry value in `siteConfig.seo.sitemap`.
+    const lastModified = new Date(item.lastModified);
+    for (const locale of locales) {
+      entries.push({
+        url: `${siteConfig.url}/${locale}${suffix}`,
+        lastModified,
+        changeFrequency: item.changeFrequency as "weekly" | "monthly",
+        priority: item.priority,
+        alternates: { languages },
+      });
+    }
+  }
+
+  return entries;
+}
+
+/**
+ * Blog post sitemap entries (#2828). Emits one entry per post per
+ * locale that has a translated MDX file on disk. Locales without a
+ * translation are skipped — the post page falls back to the canonical
+ * English body for those routes, but advertising a duplicate-content
+ * URL via hreflang is what we want to avoid (Google would flag it as
+ * an alternate-page-with-canonical cluster).
+ *
+ * For posts with multiple translated locales, every locale gets its
+ * own URL entry plus a per-entry `languages` map listing all
+ * translated siblings. The `x-default` matches `seo.tsx::buildAlternates`
+ * (always points at /en/...) for consistency with other sitemap
+ * entries — see #2825.
+ */
+export async function blogPostEntries(
+  posts: BlogPostSummary[],
+): Promise<MetadataRoute.Sitemap> {
+  const entries: MetadataRoute.Sitemap = [];
+  for (const post of posts) {
+    const postLocales = await getBlogPostLocales(post.slug);
+    if (postLocales.length === 0) continue;
+    const languages: Record<string, string> = {};
+    for (const locale of postLocales) {
+      languages[locale] = `${siteConfig.url}/${locale}/blog/${post.slug}`;
+    }
+    languages["x-default"] = `${siteConfig.url}/en/blog/${post.slug}`;
+    for (const locale of postLocales) {
+      const translatedPost = await getBlogPost(post.slug, locale);
+      entries.push({
+        url: `${siteConfig.url}/${locale}/blog/${post.slug}`,
+        lastModified: new Date(translatedPost?.dateModified ?? post.dateModified),
+        changeFrequency: "monthly" as const,
+        priority: 0.6,
+        alternates: { languages },
+      });
+    }
+  }
+  return entries;
+}
+
+
+/**
+ * Build the full sitemap entry set.
+ *
+ * Companies are excluded (#2821) — `/company/{slug}` is `noindex,follow`
+ * and the per-company URLs are not emitted. The surviving surface is
+ * static pages + blog posts. Legacy public watchlist URLs are
+ * deliberately absent: watchlists are now private account resources rather
+ * than a discovery or search-index surface.
+ *
+ * The blog fetcher is wrapped in try/catch so a malformed post cannot tear
+ * down the otherwise-static urlset.
+ */
+export async function buildSitemap(): Promise<MetadataRoute.Sitemap> {
+  let blogEntries: MetadataRoute.Sitemap = [];
+  try {
+    const blogPosts = await listBlogPosts();
+    blogEntries = await blogPostEntries(blogPosts);
+  } catch (err) {
+    // Filesystem read shouldn't normally fail, but a malformed
+    // frontmatter or a future change to `getBlogPostLocales` could
+    // surface here. Degrade to "no blog entries" rather than tearing
+    // down the whole urlset (which was the second half of #2694).
+    logExternalError("error", { service: "external_http", operation: "sitemap_blog_entries" }, err);
+  }
+  const pages = staticEntries();
+  // Each localized blog index changes when its newest translated article changes.
+  for (const entry of pages) {
+    if (!entry.url.endsWith("/blog")) continue;
+    const dates = blogEntries
+      .filter((post) => post.url.startsWith(`${entry.url}/`))
+      .map((post) => new Date(post.lastModified!).getTime());
+    entry.lastModified = new Date(Math.max(new Date(entry.lastModified!).getTime(), ...dates));
+  }
+  return [...pages, ...blogEntries];
+}
+
+/**
+ * Serialize a `MetadataRoute.Sitemap` shape (the same JS shape Next's
+ * file-convention sitemap emits) to a `<urlset>` XML string.
+ */
+export function serializeUrlset(entries: MetadataRoute.Sitemap): string {
+  const lines: string[] = [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">`,
+  ];
+  for (const entry of entries) {
+    lines.push(`  <url>`);
+    lines.push(`    <loc>${escapeXml(entry.url)}</loc>`);
+    if (entry.lastModified) {
+      const d = entry.lastModified instanceof Date
+        ? entry.lastModified
+        : new Date(entry.lastModified);
+      lines.push(`    <lastmod>${d.toISOString()}</lastmod>`);
+    }
+    if (entry.changeFrequency) {
+      lines.push(`    <changefreq>${entry.changeFrequency}</changefreq>`);
+    }
+    if (typeof entry.priority === "number") {
+      lines.push(`    <priority>${entry.priority.toFixed(1)}</priority>`);
+    }
+    const langs = entry.alternates?.languages;
+    if (langs) {
+      for (const [hreflang, href] of Object.entries(langs)) {
+        if (typeof href === "string") {
+          lines.push(
+            `    <xhtml:link rel="alternate" hreflang="${escapeXml(hreflang)}" href="${escapeXml(href)}"/>`,
+          );
+        }
+      }
+    }
+    lines.push(`  </url>`);
+  }
+  lines.push(`</urlset>`, "");
+  return lines.join("\n");
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}

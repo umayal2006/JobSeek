@@ -1,0 +1,42 @@
+name: Crawler Deploy Gate
+
+on:
+  workflow_dispatch:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+  issues:
+    types: [opened, reopened, closed, labeled, unlabeled]
+
+permissions: {}
+
+jobs:
+  reconcile:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'pull_request_target' ||
+      (github.event_name == 'issues' &&
+       (github.event.label.name == 'deployment-hold:crawler' ||
+        contains(toJson(github.event.issue.labels.*.name), 'deployment-hold:crawler')))
+    name: Reconcile Crawler Deploy Gate
+    runs-on: ubuntu-latest
+    concurrency:
+      group: crawler-deploy-gate-status-writer
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - name: Check out the trusted workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+
+      - name: Re-evaluate every open PR at its exact head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TARGET_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: .github/scripts/reconcile-crawler-deploy-gate.sh

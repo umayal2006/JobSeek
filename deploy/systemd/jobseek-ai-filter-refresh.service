@@ -1,0 +1,38 @@
+[Unit]
+Description=Match narrowed Jobseek watchlists directly on Hetzner
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/jobseek-ai-filter-refresh/worker.env
+
+[Service]
+Type=simple
+LoadCredential=worker-env:/etc/jobseek-ai-filter-refresh/worker.env
+ExecStartPre=-/usr/bin/docker rm -f jobseek-narrowed-worker
+ExecStart=/bin/bash /usr/local/lib/jobseek-ai-filter-refresh/run-host.sh
+ExecStop=-/usr/bin/docker stop -t 50 jobseek-narrowed-worker
+Restart=on-failure
+RestartSec=30s
+TimeoutStopSec=70s
+KillMode=process
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectClock=true
+ProtectControlGroups=true
+ProtectKernelLogs=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+
+CPUQuota=10%
+MemoryMax=64M
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target

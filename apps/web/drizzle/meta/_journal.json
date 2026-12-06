@@ -1,0 +1,664 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1771881186913,
+      "tag": "0000_harsh_annihilus",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1771957325943,
+      "tag": "0001_sparkling_human_torch",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1771957914765,
+      "tag": "0002_great_gorgon",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1771958716683,
+      "tag": "0003_misty_black_bolt",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1771961507568,
+      "tag": "0004_huge_typhoid_mary",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1771984014825,
+      "tag": "0005_odd_doctor_octopus",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1772100922402,
+      "tag": "0006_cute_living_mummy",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1772126722547,
+      "tag": "0007_clear_the_fallen",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1772137217405,
+      "tag": "0008_useful_shatterstar",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1772138157618,
+      "tag": "0009_loose_phalanx",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1772189009394,
+      "tag": "0010_drop_company_industry_jobboard",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1772191351713,
+      "tag": "0011_powerful_rocket_raccoon",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1772195179972,
+      "tag": "0012_messy_doctor_octopus",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1772195905904,
+      "tag": "0013_shiny_komodo",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1772196362974,
+      "tag": "0014_worthless_robin_chapel",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1772197159702,
+      "tag": "0015_orange_elektra",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1772202486509,
+      "tag": "0016_swift_sharon_ventura",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1772202927061,
+      "tag": "0017_blue_talon",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1772203186004,
+      "tag": "0018_concerned_kylun",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1772209384223,
+      "tag": "0019_flat_wild_pack",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1772396065761,
+      "tag": "0020_curved_jane_foster",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1772823938543,
+      "tag": "0021_thick_millenium_guard",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1773032118873,
+      "tag": "0022_orange_doomsday",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1773099403608,
+      "tag": "0023_nervous_sunfire",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1773101085244,
+      "tag": "0024_numerous_valeria_richards",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1773350400000,
+      "tag": "0025_add_search_vector",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1773175977805,
+      "tag": "0026_classy_kat_farrell",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1773179217854,
+      "tag": "0027_deep_rafael_vega",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1773179611353,
+      "tag": "0028_sad_white_tiger",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1773350400001,
+      "tag": "0029_add_description_to_search_vector",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1773350400002,
+      "tag": "0030_add_stored_search_vector",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1773436800000,
+      "tag": "0031_add_r2_migration_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1773436800001,
+      "tag": "0032_backfill_new_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1773436800002,
+      "tag": "0033_normalize_employment_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1773523200000,
+      "tag": "0037_add_location_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1773523200001,
+      "tag": "0038_drop_triggers_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1773523200002,
+      "tag": "0039_drop_old_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1773523200003,
+      "tag": "0040_new_indexes_smallint",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1773609600000,
+      "tag": "0041_add_enrichment",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1773609600001,
+      "tag": "0042_add_location_languages",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1773609600002,
+      "tag": "0043_add_company_enrichment",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1773609600003,
+      "tag": "0044_add_location_name_is_display",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1773696000000,
+      "tag": "0045_location_name_composite_pk",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1773696000001,
+      "tag": "0046_drop_locations_column",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1773696000002,
+      "tag": "0047_add_posting_lease_owner",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1773696000003,
+      "tag": "0048_replace_board_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1773782400000,
+      "tag": "0049_add_trgm_fuzzy_location",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1773868800000,
+      "tag": "0050_add_location_slug",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1773955200000,
+      "tag": "0051_add_followed_company",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1774041600000,
+      "tag": "0052_add_job_languages_pref",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1774128000000,
+      "tag": "0053_add_occupation",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1774214400000,
+      "tag": "0054_add_seniority",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1774300800000,
+      "tag": "0055_add_industry_name",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1774387200000,
+      "tag": "0056_add_company_description",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1774473600000,
+      "tag": "0057_add_taxonomy_search_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1774560000000,
+      "tag": "0058_add_occupation_parent",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1774646400000,
+      "tag": "0059_add_stripe_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1774732800000,
+      "tag": "0060_add_taxonomy_miss",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1774819200000,
+      "tag": "0061_add_occupation_domain",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1774905600000,
+      "tag": "0062_drop_hq_location_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1774992000000,
+      "tag": "0063_add_salary_experience",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1775078400000,
+      "tag": "0064_add_technology_name_category",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1775164800000,
+      "tag": "0065_add_user_username",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1775251200000,
+      "tag": "0066_add_watchlist",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1775337600000,
+      "tag": "0067_add_dismissed_banners",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1774934400000,
+      "tag": "0070_add_watchlist_description",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1774934400001,
+      "tag": "0071_add_board_browser_flags",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1778198400000,
+      "tag": "0076_drop_api_credit",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1778716800000,
+      "tag": "0077_relax_chk_employment_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1778976000000,
+      "tag": "0078_application_interview_unique_round",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1779148800000,
+      "tag": "0079_tz_aware_auth_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1785750000000,
+      "tag": "0083_reconcile_supabase_baseline",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1785753600000,
+      "tag": "0084_saved_job_snapshot_expand",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1785757200000,
+      "tag": "0085_saved_job_snapshot_contract",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1785760800000,
+      "tag": "0086_drop_supabase_job_posting",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1787560116000,
+      "tag": "0087_better_auth_account_issuer",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1788199156000,
+      "tag": "0088_notification_policy_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1789050000000,
+      "tag": "0089_watchlist_unlisted_sharing",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1789127975000,
+      "tag": "0090_migrate_internship_watchlist_filters",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1789458801000,
+      "tag": "0091_relax_better_auth_account_issuer",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1789988400000,
+      "tag": "0092_jev_ai_filter_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1790078400000,
+      "tag": "0093_ai_filter_historical_horizon",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1790082600000,
+      "tag": "0094_ai_filter_candidate_languages",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1790467200000,
+      "tag": "0095_notification_delivery_quota",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1790510322209,
+      "tag": "0096_paddle_billing",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1790640000000,
+      "tag": "0097_pro_waitlist",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1790726400000,
+      "tag": "0098_stripe_billing",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1790812800000,
+      "tag": "0099_product_news_consent",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1790985600000,
+      "tag": "0100_company_references",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1790992800000,
+      "tag": "0101_company_reference_selection_contract",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1791410269806,
+      "tag": "0102_mcp_feedback",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1791536400000,
+      "tag": "0103_ai_filter_freshness",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1791716400000,
+      "tag": "0104_ai_filter_shared_worker",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1792080000000,
+      "tag": "0105_ai_filter_interactive_demand",
+      "breakpoints": true
+    }
+  ]
+}

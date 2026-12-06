@@ -1,0 +1,283 @@
+name: Upload company images to R2
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      - "apps/crawler/data/images/**"
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Same-repo branch to update, e.g. add-company/intuit"
+        required: true
+        type: string
+
+permissions:
+  actions: write
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || inputs.branch || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || (
+        github.event.pull_request.head.repo.full_name == github.repository
+        && github.event.pull_request.draft == false
+      )
+    name: Upload images
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          token: ${{ github.token }}
+          fetch-depth: 0
+
+      - name: Prepare trusted scripts and target branch
+        env:
+          BRANCH: ${{ github.event.pull_request.head.ref || inputs.branch || github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          git check-ref-format --branch "$BRANCH" >/dev/null
+          git fetch --no-tags origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+
+          mkdir -p "$RUNNER_TEMP/trusted-scripts"
+          cp .github/scripts/label-pr.sh "$RUNNER_TEMP/trusted-scripts/label-pr.sh"
+          cp .github/scripts/label_pr_csv_diff.py "$RUNNER_TEMP/trusted-scripts/label_pr_csv_diff.py"
+          cp .github/scripts/close-linked-company-request-issues.sh "$RUNNER_TEMP/trusted-scripts/close-linked-company-request-issues.sh"
+          cp .github/scripts/dispatch-company-production-sync.sh "$RUNNER_TEMP/trusted-scripts/dispatch-company-production-sync.sh"
+          cp .github/scripts/dispatch-pr-checks.sh "$RUNNER_TEMP/trusted-scripts/dispatch-pr-checks.sh"
+          cp .github/scripts/maybe-auto-merge-pr.sh "$RUNNER_TEMP/trusted-scripts/maybe-auto-merge-pr.sh"
+          cp .github/scripts/merge_company_csv_rebase.py "$RUNNER_TEMP/trusted-scripts/merge_company_csv_rebase.py"
+          chmod +x "$RUNNER_TEMP/trusted-scripts/"*.sh
+
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          # This workflow runs with pull_request_target privileges and checks
+          # out contributor-controlled content after preparing trusted scripts.
+          enable-cache: false
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+
+      - run: uv sync
+        working-directory: apps/crawler
+
+      - name: Upload images to R2 and push cleanup
+        id: image-sync
+        env:
+          BRANCH: ${{ github.event.pull_request.head.ref || inputs.branch || github.ref_name }}
+          R2_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          R2_DOMAIN_URL: ${{ vars.R2_DOMAIN_URL }}
+        run: |
+          set -euo pipefail
+
+          echo "pushed=false" >> "$GITHUB_OUTPUT"
+          git check-ref-format --branch "$BRANCH" >/dev/null
+          trusted_ref="$(git rev-parse HEAD)"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          for attempt in 1 2 3; do
+            echo "Image upload commit attempt $attempt"
+
+            git fetch --no-tags origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+            git checkout -f -B "$BRANCH" "refs/remotes/origin/$BRANCH"
+
+            # The workflow has production R2 secrets. Keep PR-controlled data,
+            # but run only trusted crawler code and dependency metadata.
+            # Keep trusted executable code in the working tree only. Staging
+            # it here would make the later data commit absorb every source
+            # difference between the PR branch and main.
+            git restore --source="$trusted_ref" --worktree -- \
+              apps/crawler/src \
+              apps/crawler/pyproject.toml \
+              apps/crawler/uv.lock
+
+            mapfile -t changed_image_slugs < <(
+              git diff --name-only --diff-filter=ACMRT "$trusted_ref"...HEAD -- \
+                apps/crawler/data/images/ \
+                | awk -F/ 'NF >= 6 {print $5}' \
+                | sort -u
+            )
+            image_args=()
+            target_paths=(apps/crawler/data/companies.csv)
+            processed_slugs=()
+            for slug in "${changed_image_slugs[@]}"; do
+              if [[ ! "$slug" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
+                echo "Invalid changed image slug: $slug" >&2
+                exit 1
+              fi
+              if [[ ! -d "apps/crawler/data/images/$slug" ]]; then
+                continue
+              fi
+              image_args+=(--slug "$slug")
+              processed_slugs+=("$slug")
+              target_paths+=("apps/crawler/data/images/$slug")
+            done
+
+            if (( ${#image_args[@]} == 0 )); then
+              echo "No PR-scoped image directories to upload"
+              exit 0
+            fi
+
+            (cd apps/crawler && uv run python -m src.image_sync "${image_args[@]}")
+
+            if git diff --quiet -- "${target_paths[@]}"; then
+              echo "No R2 URL or image cleanup changes to commit"
+              exit 0
+            fi
+
+            git add -A -- "${target_paths[@]}"
+            unexpected_staged=""
+            while IFS= read -r staged_path; do
+              [[ -z "$staged_path" ]] && continue
+              allowed=false
+              if [[ "$staged_path" == "apps/crawler/data/companies.csv" ]]; then
+                allowed=true
+              else
+                for slug in "${processed_slugs[@]}"; do
+                  if [[ "$staged_path" == "apps/crawler/data/images/$slug/"* ]]; then
+                    allowed=true
+                    break
+                  fi
+                done
+              fi
+              if [[ "$allowed" != true ]]; then
+                unexpected_staged+="$staged_path"$'\n'
+              fi
+            done < <(git diff --cached --name-only)
+            if [[ -n "$unexpected_staged" ]]; then
+              echo "Refusing to commit paths outside the PR-scoped image update:" >&2
+              printf '%s\n' "$unexpected_staged" >&2
+              exit 1
+            fi
+            git commit -m "Upload images to R2"
+
+            if git push --force-with-lease origin "HEAD:$BRANCH"; then
+              echo "pushed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            echo "Branch moved while uploading images; retrying against latest branch"
+            git reset --hard
+            sleep "$attempt"
+          done
+
+          echo "Unable to commit image upload after 3 attempts" >&2
+          exit 1
+
+      - name: Dispatch checks for image commit
+        if: github.event_name != 'workflow_dispatch' && steps.image-sync.outputs.pushed == 'true'
+        run: |
+          "$RUNNER_TEMP/trusted-scripts/dispatch-pr-checks.sh"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+
+      - name: Post image preview comment
+        if: github.event_name != 'workflow_dispatch'
+        continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const fs = require('fs');
+            const csvPath = 'apps/crawler/data/companies.csv';
+            const csv = fs.readFileSync(csvPath, 'utf8');
+            const lines = csv.trim().split('\n');
+            const headers = lines[0].split(',');
+            const slugIdx = headers.indexOf('slug');
+            const nameIdx = headers.indexOf('name');
+            const logoIdx = headers.indexOf('logo_url');
+            const iconIdx = headers.indexOf('icon_url');
+
+            // Find companies changed in this PR
+            const { execSync } = require('child_process');
+            const diff = execSync(
+              `git diff origin/main -- ${csvPath}`
+            ).toString();
+
+            const addedSlugs = new Set();
+            for (const line of diff.split('\n')) {
+              if (line.startsWith('+') && !line.startsWith('++')) {
+                const fields = line.slice(1).split(',');
+                if (fields[slugIdx] && fields[slugIdx] !== 'slug') {
+                  addedSlugs.add(fields[slugIdx]);
+                }
+              }
+            }
+
+            if (addedSlugs.size === 0) return;
+
+            // Escape HTML to prevent injection from CSV data
+            const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+            let body = '## Company images\n\n| Company | Full Logo | Minified Logo |\n|---------|-----------|----------------|\n';
+            for (const row of lines.slice(1)) {
+              const fields = row.split(',');
+              const slug = fields[slugIdx];
+              if (!addedSlugs.has(slug)) continue;
+              const name = esc(fields[nameIdx] || slug);
+              const logo = fields[logoIdx];
+              const icon = fields[iconIdx];
+              const logoCell = logo ? `<img src="${esc(logo)}" height="48">` : '—';
+              const iconCell = icon ? `<img src="${esc(icon)}" height="32">` : '—';
+              body += `| ${name} | ${logoCell} | ${iconCell} |\n`;
+            }
+
+            // Replace previous preview comment
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+            for (const c of comments) {
+              if (c.user?.login === 'github-actions[bot]' && c.body?.startsWith('## Company images')) {
+                await github.rest.issues.deleteComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  comment_id: c.id,
+                });
+              }
+            }
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body,
+            });
+
+      - name: Label PR
+        id: label
+        if: github.event_name != 'workflow_dispatch'
+        run: |
+          "$RUNNER_TEMP/trusted-scripts/label-pr.sh"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+
+      - name: Retry trusted auto-merge
+        if: github.event_name != 'workflow_dispatch'
+        run: gh workflow run maybe-auto-merge.yml --repo "$REPO" --ref main -f pr="$PR"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}

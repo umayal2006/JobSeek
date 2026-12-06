@@ -1,0 +1,162 @@
+version: 2
+
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "04:00"
+      timezone: "Etc/UTC"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "npm"
+    # pnpm owns workspace resolution and the shared lockfile at the repository
+    # root. Running Dependabot from member directories makes pnpm reject the
+    # update; the root updater still discovers and groups workspace manifests.
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "04:30"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 10
+    ignore:
+      # The application runtime carries patches/next@16.2.11.patch for the
+      # PPR resume fix documented in #5911. Dependabot cannot update a pnpm
+      # patched package and currently exits with an opaque `unknown_error`.
+      # Keep runtime upgrades manual until that patch can be retired; security
+      # alerts remain covered by the daily Dependabot health workflow.
+      - dependency-name: "next"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
+      # TypeScript 7 is blocked by typescript-eslint's stable peer range
+      # (<6.1 as of 2026-07-22). Track the deliberate migration in #5866.
+      - dependency-name: "typescript"
+        update-types:
+          - "version-update:semver-major"
+      # CI and production run Node 22, while the published MCP package still
+      # supports Node 18. Future Node ambient types would expose APIs that are
+      # unavailable on both supported runtime boundaries.
+      - dependency-name: "@types/node"
+        update-types:
+          - "version-update:semver-major"
+    groups:
+      security-updates:
+        applies-to: "security-updates"
+        patterns:
+          - "*"
+      next-react:
+        applies-to: "version-updates"
+        patterns:
+          - "next"
+          - "@next/*"
+          - "react"
+          - "react-dom"
+      lingui:
+        applies-to: "version-updates"
+        patterns:
+          - "@lingui/*"
+      typesense:
+        applies-to: "version-updates"
+        patterns:
+          - "typesense"
+      aws-sdk:
+        applies-to: "version-updates"
+        patterns:
+          - "@aws-sdk/*"
+      test-tooling:
+        applies-to: "version-updates"
+        dependency-type: "development"
+        patterns:
+          - "@testing-library/*"
+          - "@vitest/*"
+          - "vitest"
+      workspace-dependencies:
+        applies-to: "version-updates"
+        patterns:
+          - "*"
+        # Keep the catch-all as one reviewable workspace update. Splitting this
+        # group back into one PR per dependency exhausted the 10-PR limit and
+        # prevented later security work from completing.
+
+  - package-ecosystem: "uv"
+    directory: "/apps/crawler"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "05:00"
+      timezone: "Etc/UTC"
+    ignore:
+      # Dependabot's uv updater currently errors with
+      # dependency_file_content_not_changed for this crawler entry before
+      # invoking uv; sibling uv projects still receive Pillow updates.
+      - dependency-name: "pillow"
+      # CairoSVG is LGPL-3.0-or-later. The repository's dependency-review
+      # policy intentionally denies LGPL outside the scoped Sharp binaries.
+      - dependency-name: "cairosvg"
+
+  - package-ecosystem: "uv"
+    directory: "/apps/crawler/ws-package"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "05:15"
+      timezone: "Etc/UTC"
+    ignore:
+      # Keep this lock aligned with the crawler license boundary above.
+      - dependency-name: "cairosvg"
+
+  - package-ecosystem: "uv"
+    directory: "/apps/web/script"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "05:30"
+      timezone: "Etc/UTC"
+
+  - package-ecosystem: "docker"
+    directory: "/apps/web"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+
+  - package-ecosystem: "docker"
+    directory: "/apps/crawler"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:15"
+      timezone: "Etc/UTC"
+    ignore:
+      # Python 3.14 currently forces fasttext-predict to build from source;
+      # the production slim image deliberately carries no compiler toolchain.
+      # Keep receiving 3.13 patch releases until that dependency publishes a
+      # compatible wheel or is replaced through a deliberate runtime change.
+      - dependency-name: "python"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
+
+  - package-ecosystem: "docker-compose"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:30"
+      timezone: "Etc/UTC"
+
+  - package-ecosystem: "docker-compose"
+    directory: "/apps/crawler"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:45"
+      timezone: "Etc/UTC"

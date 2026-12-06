@@ -1,0 +1,463 @@
+@import "tailwindcss";
+
+/* Give the shutdown message the mobile banner slot. Cookie consent returns
+ * after dismissal without changing its consent or preference state. */
+html:has([data-service-shutdown-notice]) [data-cookie-banner] {
+  display: none;
+}
+
+/* Keep the notice and authentication controls in the same scroll flow on
+ * small screens so either can be reached without dismissing the other. */
+@media (max-width: 40rem), (max-height: 44rem) {
+  body:has([data-auth-shell]:not([hidden] *)) [data-service-shutdown-notice] {
+    position: relative;
+    inset: auto;
+    width: calc(100% - 1.5rem);
+    max-height: none;
+    margin-bottom: 1rem;
+  }
+
+  body:has([data-service-shutdown-notice]) [data-auth-shell] {
+    min-height: auto;
+  }
+}
+
+/* Reserve the detail column for the whole page, including company/watchlist
+ * controls. Keep the selector on each page (not the shared app layout) so a
+ * page retained by Next's Activity boundary cannot narrow another route. */
+.posting-detail-panel { display: none; }
+@media (min-width: 1024px) {
+  .posting-detail-layout:has(.posting-detail-panel) {
+    padding-right: calc(420px + 1.25rem);
+  }
+  .posting-detail-panel {
+    display: block;
+    position: fixed;
+    top: calc(4rem + var(--app-alert-height, 0px));
+    right: max(1rem, calc((100vw - 1200px) / 2 + 1rem));
+    z-index: 40;
+    width: 420px;
+    height: max(0px, calc(100dvh - 5rem - var(--app-alert-height, 0px)));
+  }
+}
+
+/* Cached Explore HTML is the default feed. A parser-time script marks visits
+ * that require URL or viewer-specific results before those cards can paint. */
+[data-explore-pending-skeleton] { display: none; }
+html[data-explore-pending] [data-explore-result-host] { display: none; }
+html[data-explore-pending] [data-explore-pending-skeleton] { display: block; }
+
+/*
+ * Design tokens — single source of truth for all styling.
+ * CSS custom properties (below) are consumed by Tailwind via @theme.
+ */
+
+@theme {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-alpha: var(--surface-alpha);
+  --color-surface-glass: var(--surface-glass);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-strong: var(--muted-strong);
+  --color-border-soft: var(--border-soft);
+  --color-divider: var(--divider);
+  --color-primary: var(--primary);
+  --color-primary-contrast: var(--primary-contrast);
+  --color-info: var(--info-color);
+  --color-info-bg: var(--info-bg);
+  --color-info-border: var(--info-border);
+  --color-success: var(--success-color);
+  --color-success-bg: var(--success-bg);
+  --color-success-border: var(--success-border);
+  --color-warning: var(--warning-color);
+  --color-warning-bg: var(--warning-bg);
+  --color-warning-border: var(--warning-border);
+  --color-pro-gold: var(--pro-gold-color);
+  --color-pro-gold-bg: var(--pro-gold-bg);
+  --color-pro-gold-border: var(--pro-gold-border);
+  --color-error: var(--error-color);
+  --color-error-bg: var(--error-bg);
+  --color-error-border: var(--error-border);
+  --color-code-bg: var(--code-bg);
+  --color-code-border: var(--code-border);
+  --color-tooltip-bg: var(--tooltip-bg);
+  --color-tooltip-warning-bg: var(--tooltip-warning-bg);
+
+  --font-sans: "JetBrains Mono", "Inter", "Helvetica Neue", Arial, sans-serif;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-full: 999px;
+}
+
+/* ── JetBrains Mono ── */
+@font-face { font-family: "JetBrains Mono"; src: url("/fonts/JetBrainsMono-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/fonts/JetBrainsMono-Medium.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/fonts/JetBrainsMono-SemiBold.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/fonts/JetBrainsMono-Bold.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+
+/* ── Light (default) ── */
+:root {
+  color-scheme: light;
+  --background: #f7f8fb;
+  --foreground: #18181b;
+  --muted: #52525b;
+  --muted-strong: #3f3f46;
+  --surface: #ffffff;
+  --surface-alpha: rgba(255, 255, 255, 0.55);
+  --surface-glass: rgba(255, 255, 255, 0.55);
+  --border-soft: rgba(24, 24, 27, 0.08);
+  --divider: #d4d4d4;
+  --primary: #111111;
+  --primary-contrast: #f5f5f5;
+
+  --info-color: #1d4ed8;
+  --info-bg: rgba(29, 78, 216, 0.06);
+  --info-border: rgba(29, 78, 216, 0.25);
+  --success-color: #15803d;
+  --success-bg: rgba(21, 128, 61, 0.06);
+  --success-border: rgba(21, 128, 61, 0.25);
+  --warning-color: #b45309;
+  --warning-bg: rgba(180, 83, 9, 0.06);
+  --warning-border: rgba(180, 83, 9, 0.25);
+  --pro-gold-color: #493716;
+  --pro-gold-bg: #fff1b8;
+  --pro-gold-border: rgba(186, 126, 14, 0.22);
+  --error-color: #b91c1c;
+  --error-bg: rgba(185, 28, 28, 0.06);
+  --error-border: rgba(185, 28, 28, 0.25);
+
+  --code-bg: rgba(24, 24, 27, 0.07);
+  --code-border: rgba(24, 24, 27, 0.15);
+  --tooltip-bg: rgba(50, 50, 50, 0.92);
+  --tooltip-warning-bg: rgba(120, 53, 0, 0.92);
+
+  /* Chart palette — neutrals + one accent (used by blog data figures) */
+  --chart-bar-dominant: #52525b;
+  --chart-bar-accent: #2563eb;
+  --chart-bar-mid: #94a3b8;
+  --chart-bar-faint: #cbd5e1;
+}
+
+/* ── Dark ── */
+.dark {
+  color-scheme: dark;
+  --background: #09090b;
+  --foreground: #f4f4f5;
+  --muted: #a1a1aa;
+  --muted-strong: #d4d4d8;
+  --surface: #0f0f0f;
+  --surface-alpha: rgba(0, 0, 0, 0.5);
+  /* Same glass opacity as the app header, tinted from raised surfaces so a
+     sticky row does not turn into a black band inside a card/drawer. */
+  --surface-glass: rgba(15, 15, 15, 0.55);
+  --border-soft: rgba(255, 255, 255, 0.08);
+  --divider: #2a2a2a;
+  --primary: #f5f5f5;
+  --primary-contrast: #09090b;
+
+  --info-color: #93bbfd;
+  --info-bg: rgba(147, 187, 253, 0.08);
+  --info-border: rgba(147, 187, 253, 0.2);
+  --success-color: #4ade80;
+  --success-bg: rgba(74, 222, 128, 0.08);
+  --success-border: rgba(74, 222, 128, 0.2);
+  --warning-color: #fb923c;
+  --warning-bg: rgba(251, 146, 60, 0.08);
+  --warning-border: rgba(251, 146, 60, 0.2);
+  --pro-gold-color: #3a2b12;
+  --pro-gold-bg: #f4d675;
+  --pro-gold-border: rgba(135, 87, 0, 0.24);
+  --error-color: #f87171;
+  --error-bg: rgba(248, 113, 113, 0.08);
+  --error-border: rgba(248, 113, 113, 0.2);
+
+  --code-bg: rgba(255, 255, 255, 0.07);
+  --code-border: rgba(255, 255, 255, 0.15);
+  --tooltip-bg: rgba(30, 30, 30, 0.92);
+  --tooltip-warning-bg: rgba(180, 83, 9, 0.92);
+
+  /* Chart palette — neutrals + one accent (dark-mode tints) */
+  --chart-bar-dominant: #71717a;
+  --chart-bar-accent: #60a5fa;
+  --chart-bar-mid: #475569;
+  --chart-bar-faint: #334155;
+}
+
+.theme-art-invert-dark {
+  filter: none;
+}
+
+.dark .theme-art-invert-dark {
+  filter: invert(1);
+}
+
+/* ── Job description typography ── */
+.job-description h1,
+.job-description h2,
+.job-description h3,
+.job-description h4 {
+  font-weight: 600;
+  margin-top: 1.25em;
+  margin-bottom: 0.5em;
+  line-height: 1.3;
+}
+.job-description h1 { font-size: 1.25em; }
+.job-description h2 { font-size: 1.125em; }
+.job-description h3 { font-size: 1em; }
+.job-description p {
+  margin-top: 0.5em;
+  margin-bottom: 0.5em;
+}
+.job-description ul,
+.job-description ol {
+  margin-top: 0.5em;
+  margin-bottom: 0.5em;
+  padding-left: 1.5em;
+}
+.job-description ul { list-style-type: disc; }
+.job-description ol { list-style-type: decimal; }
+.job-description li { margin-top: 0.2em; margin-bottom: 0.2em; }
+.job-description a { color: var(--info-color); text-decoration: underline; }
+.job-description strong, .job-description b { font-weight: 600; }
+.job-description hr { border-color: var(--divider); margin: 1em 0; }
+.job-description blockquote {
+  border-left: 3px solid var(--divider);
+  padding-left: 0.75em;
+  color: var(--muted);
+  margin: 0.5em 0;
+}
+.job-description table { border-collapse: collapse; width: 100%; margin: 0.5em 0; }
+.job-description th, .job-description td { border: 1px solid var(--divider); padding: 0.35em 0.6em; text-align: left; }
+.job-description th { font-weight: 600; }
+.job-description *:first-child { margin-top: 0; }
+
+/* ── Blog post typography (#2828) ──
+ * Long-form reading rhythm: bumped sizes + larger line spacing vs.
+ * `.job-description` (which is tuned for shorter posting bodies). Same
+ * design tokens (`--muted`, `--divider`, `--info-color`, `--code-bg`)
+ * so light/dark mode and theme tweaks propagate automatically. */
+.blog-post h2,
+.blog-post h3,
+.blog-post h4 {
+  font-weight: 600;
+  margin-top: 2em;
+  margin-bottom: 0.6em;
+  line-height: 1.3;
+}
+.blog-post h2 { font-size: 1.5em; }
+.blog-post h3 { font-size: 1.25em; }
+.blog-post h4 { font-size: 1.1em; }
+.blog-post p {
+  margin-top: 1em;
+  margin-bottom: 1em;
+  line-height: 1.6;
+}
+.blog-post ul,
+.blog-post ol {
+  margin-top: 1em;
+  margin-bottom: 1em;
+  padding-left: 1.5em;
+  line-height: 1.6;
+}
+.blog-post ul { list-style-type: disc; }
+.blog-post ol { list-style-type: decimal; }
+.blog-post li { margin-top: 0.3em; margin-bottom: 0.3em; }
+.blog-post li > p { margin-top: 0.3em; margin-bottom: 0.3em; }
+.blog-post a { color: var(--info-color); text-decoration: underline; }
+/* Mention pills + cards opt out of the prose link styling — see
+ * `src/components/blog/MdxMentions.tsx`. The pill / card chrome paints
+ * its own colors and never wants the underline-on-everything that
+ * works for inline links inside paragraphs. */
+.blog-post a.mention,
+.blog-post a.mention:hover {
+  color: inherit;
+  text-decoration: none;
+}
+/* The card body uses <ul>/<li> for the stats grid so screen readers
+ * announce it as a list. Without this reset the prose `.blog-post ul`
+ * + `.blog-post li` rules add 1em vertical margins, 1.5em padding-
+ * left, and a disc list-style — which throws the stat columns out of
+ * alignment with each other and adds an unwanted indent before each
+ * value. Scope-reset to defaults inside the mention card; the pill
+ * doesn't render any nested lists so it's a no-op there. */
+.blog-post a.mention ul,
+.blog-post a.mention ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.blog-post a.mention li {
+  margin: 0;
+}
+.blog-post strong, .blog-post b { font-weight: 600; }
+.blog-post hr { border-color: var(--divider); margin: 2em 0; border-style: solid; border-width: 1px 0 0 0; }
+.blog-post blockquote {
+  border-left: 3px solid var(--divider);
+  padding-left: 1em;
+  color: var(--muted);
+  margin: 1.25em 0;
+  font-style: italic;
+}
+.blog-post table { border-collapse: collapse; width: 100%; margin: 1.25em 0; }
+.blog-post th, .blog-post td { border: 1px solid var(--divider); padding: 0.5em 0.75em; text-align: left; }
+.blog-post th { font-weight: 600; }
+.blog-post :not(pre) > code { overflow-wrap: anywhere; }
+.blog-post pre {
+  background: var(--code-bg);
+  border: 1px solid var(--code-border);
+  border-radius: var(--radius-sm);
+  padding: 1em;
+  margin: 1.25em 0;
+  overflow-x: auto;
+  font-size: 0.9em;
+  line-height: 1.5;
+}
+.blog-post pre code {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-size: inherit;
+}
+.blog-post *:first-child { margin-top: 0; }
+
+/* ── Inline horizontal stacked-bar figure (used by data posts) ── */
+.blog-post figure.share-bar {
+  margin: 1.75em 0;
+}
+.blog-post figure.share-bar svg {
+  display: block;
+  width: 100%;
+  height: 36px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.blog-post figure.share-bar .seg-onsite { fill: var(--chart-bar-dominant); }
+.blog-post figure.share-bar .seg-remote { fill: var(--chart-bar-accent); }
+.blog-post figure.share-bar .seg-hybrid { fill: var(--chart-bar-mid); }
+.blog-post figure.share-bar .seg-untagged { fill: var(--chart-bar-faint); }
+.blog-post figure.share-bar figcaption {
+  margin-top: 0.75em;
+  font-size: 0.85em;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em 1.25em;
+}
+.blog-post figure.share-bar figcaption span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+}
+.blog-post figure.share-bar .swatch {
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+.blog-post figure.share-bar .swatch.seg-onsite { background: var(--chart-bar-dominant); }
+.blog-post figure.share-bar .swatch.seg-remote { background: var(--chart-bar-accent); }
+.blog-post figure.share-bar .swatch.seg-hybrid { background: var(--chart-bar-mid); }
+.blog-post figure.share-bar .swatch.seg-untagged { background: var(--chart-bar-faint); }
+
+/* ── Scrollbar hide (keeps scroll, hides scrollbar) ── */
+.scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+.scrollbar-hide::-webkit-scrollbar { display: none; }
+
+/* ── Tooltip animation ── */
+@keyframes tooltip-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes tooltip-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.96); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin,
+  .animate-pulse {
+    animation: none;
+  }
+}
+
+/* ── Base reset (inside @layer so Tailwind utilities can override) ── */
+@layer base {
+  html {
+    scrollbar-gutter: stable;
+  }
+
+  body[data-scroll-locked] {
+    margin-right: 0 !important;
+  }
+
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-weight: 400;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    margin: 0;
+    min-height: 100vh;
+  }
+
+  a {
+    color: inherit;
+  }
+
+  code {
+    font-size: 0.88em;
+    font-weight: 400;
+    padding: 0.05em 0.15em;
+    border-radius: 4px;
+    background: var(--code-bg);
+    border: 1px solid var(--code-border);
+  }
+
+  /* ── Global keyboard focus indicator (WCAG 2.4.7, #3170) ──
+   *
+   * Tailwind v4 normalises away the browser default 2px focus outline. The
+   * codebase only has a handful of explicit focus rings (see
+   * `similar-companies-strip.tsx`, `similar-company-card.tsx`, the three
+   * `agent-prompt-card.tsx` sites). Every other interactive element — the
+   * `Button` primitive, icon buttons in headers/modals, filter chips, the
+   * watchlist cards, the bookmark/star buttons, the locale + theme toggles,
+   * the cookie banner, the close `X` buttons — has no visible focus
+   * indicator, leaving keyboard-only users with no way to track focus.
+   *
+   * The `:where()` wrapper keeps specificity at 0 so any per-component
+   * focus utility (e.g. the existing `focus-visible:outline-primary` sites,
+   * or `focus:outline-none focus:ring-2` on the agent-prompt-card copy
+   * buttons) still wins. Form inputs in `FormField.tsx` use
+   * `focus:border-primary` for their indicator — the global outline layers
+   * on top without disturbing the border colour.
+   *
+   * Uses `outline-offset: 2px` so the ring sits clear of rounded buttons
+   * (the `Button` primitive ships `rounded-full`) and `--primary` so it
+   * inverts cleanly between light and dark themes.
+   */
+  :where(
+    a,
+    button,
+    input,
+    select,
+    textarea,
+    summary,
+    [role="button"],
+    [role="link"],
+    [role="checkbox"],
+    [role="radio"],
+    [role="menuitem"],
+    [role="tab"],
+    [role="switch"],
+    [tabindex]
+  ):focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+}

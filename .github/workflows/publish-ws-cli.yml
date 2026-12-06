@@ -1,0 +1,45 @@
+name: Publish ws-cli to PyPI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/crawler/VERSION"
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write       # OIDC for trusted publishing
+      contents: read        # checkout
+      attestations: write   # publish attestations
+    environment:
+      name: pypi
+      url: https://pypi.org/p/jobseek-crawler-setup
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+
+      - name: Install build tools
+        run: pip install hatchling build
+
+      - name: Build package
+        working-directory: apps/crawler/ws-package
+        run: python -m build --wheel
+
+      - name: Smoke test built wheel in clean venv
+        run: |
+          python -m venv /tmp/ws-smoke
+          /tmp/ws-smoke/bin/pip install apps/crawler/ws-package/dist/*.whl
+          /tmp/ws-smoke/bin/python apps/crawler/ws-package/smoketest.py
+          /tmp/ws-smoke/bin/ws --help
+          /tmp/ws-smoke/bin/ws --version
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # release/v1
+        with:
+          packages-dir: apps/crawler/ws-package/dist/
+          verbose: true

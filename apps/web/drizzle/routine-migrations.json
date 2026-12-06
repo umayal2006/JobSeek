@@ -1,0 +1,84 @@
+{
+  "migrations": [
+    {
+      "tag": "0090_migrate_internship_watchlist_filters",
+      "createdAt": 1789127975000,
+      "hash": "68ed375df80d833891dbfa233cd004e45a7a5afe88bb1d24943e70934ca63850"
+    },
+    {
+      "tag": "0091_relax_better_auth_account_issuer",
+      "createdAt": 1789458801000,
+      "hash": "df0742e391e0728218b871b855d821bb3776fc5e18140286db1fdff7e67cf6e3"
+    },
+    {
+      "tag": "0092_jev_ai_filter_foundation",
+      "createdAt": 1789988400000,
+      "hash": "2a1319cc5f28b6cede7924e38ea47ca38f9a45d46aef9a87e20f9530d7c71e7a"
+    },
+    {
+      "tag": "0093_ai_filter_historical_horizon",
+      "createdAt": 1790078400000,
+      "hash": "738f6f53b8bce8c1b2ae674c677ff4e46a3781e6d06475324d7b194e7e708b37"
+    },
+    {
+      "tag": "0094_ai_filter_candidate_languages",
+      "createdAt": 1790082600000,
+      "hash": "e702743fc50bc5d70a37db5e0a406e2f890186446407b728360aa61cd344c66c"
+    },
+    {
+      "tag": "0095_notification_delivery_quota",
+      "createdAt": 1790467200000,
+      "hash": "a04c5f02531284cc6286ce40e52d586982b91f6bd9433229e7d04c57addd503f"
+    },
+    {
+      "tag": "0096_paddle_billing",
+      "createdAt": 1790510322209,
+      "hash": "6dc583e104d9ecb8a200e2215882098dd90ef43133b159685dcf0936f75abc28"
+    },
+    {
+      "tag": "0097_pro_waitlist",
+      "createdAt": 1790640000000,
+      "hash": "af889edea9394873e47da141343516bf74c11e57940c074466caeaf17ebded9d"
+    },
+    {
+      "tag": "0098_stripe_billing",
+      "createdAt": 1790726400000,
+      "hash": "acc127cc84fddc29d61db23af8856ae9a19a87a009b58ba030ad14d2fd643143"
+    },
+    {
+      "tag": "0099_product_news_consent",
+      "createdAt": 1790812800000,
+      "hash": "a40ad6556b9baddf522b50b8c3a78af79bbbca97edac7059d641cdd51c947e40"
+    },
+    {
+      "tag": "0100_company_references",
+      "createdAt": 1790985600000,
+      "hash": "bcd4a393971fab5b44ba57ba22854d289717e95fa19e2bd2e7b356e306c4a977"
+    },
+    {
+      "tag": "0101_company_reference_selection_contract",
+      "createdAt": 1790992800000,
+      "hash": "1573711d3fe8729ac338be72fe7e14d1207a472cb9572e7770650db1aa742d51"
+    },
+    {
+      "tag": "0102_mcp_feedback",
+      "createdAt": 1791410269806,
+      "hash": "3e19d69944f1407d343617cf6afb6b2598ac4d8cf690fdab1d58849576b0fbe9"
+    },
+    {
+      "tag": "0103_ai_filter_freshness",
+      "createdAt": 1791536400000,
+      "hash": "88c5e05d1f6e349a5b9da9fb9c3e29cb14edff41fb9331bbb69097c6008594e2"
+    },
+    {
+      "tag": "0104_ai_filter_shared_worker",
+      "createdAt": 1791716400000,
+      "hash": "c480544ccf9cdc710ce8afcd09fc79c11e0892a30276a8ffdbfdf0c4419666e2"
+    },
+    {
+      "tag": "0105_ai_filter_interactive_demand",
+      "createdAt": 1792080000000,
+      "hash": "ebe9eaaf360e4d8d853cad76f04d200bc8b12be92362b7d56a3a950c5530e939"
+    }
+  ]
+}
