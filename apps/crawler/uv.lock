@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.13"
 resolution-markers = [
     "python_full_version >= '3.14'",
@@ -1711,15 +1711,15 @@ wheels = [
 
 [[package]]
 name = "typesense"
-version = "2.0.0"
+version = "2.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/69/92/ca06da7ad7e771804fe21fdcfbc99d24079bedb9ab0ceaedac7ea1001263/typesense-2.0.0.tar.gz", hash = "sha256:9a306e328bf0c0030679c154730ec142efbf07fd0c33845b3efae10291e983e7", size = 79292, upload-time = "2026-02-16T16:37:56.647Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/62/16/6b1d5391cd63e918bbfed609b8aecb13dd7adb185a9e820c74e66f523007/typesense-2.2.0.tar.gz", hash = "sha256:a76923f05bc55662acbd7fe247fbeacf05ad84b98964e05b2d70db4dd71f306a", size = 108321, upload-time = "2026-11-25T14:28:40.586Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b6/a5/a392604f3eeed45d3d72f8f10b45a80082a826338609e62187d9e3614001/typesense-2.0.0-py3-none-any.whl", hash = "sha256:7eecc672e4049f7b5777e1cf1e7900d2d1ae2d28a670eda6545b568d1cde1700", size = 140736, upload-time = "2026-02-16T16:37:55.256Z" },
+    { url = "https://files.pythonhosted.org/packages/cc/c2/3f93427e0f8aed7b1db87c246d321b8c94ae180e1ce5bcfa92d0e2177049/typesense-2.2.0-py3-none-any.whl", hash = "sha256:2b14cfaa284e89d183a3b9c76966f6dff62f7b430f8a822792e2287af6a1f2cb", size = 175111, upload-time = "2026-11-25T14:28:38.963Z" },
 ]
 
 [[package]]
